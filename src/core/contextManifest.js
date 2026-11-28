@@ -40,7 +40,7 @@ function skillDescription(text) {
     return value;
 }
 
-async function buildManifest({ agent, palName, skills, parts, bundleRoot = path.join(__dirname, "..", "..", "bundled-context") }) {
+async function buildManifest({ agent, palName, skills, parts, rules = [], bundleRoot = path.join(__dirname, "..", "..", "bundled-context") }) {
     const { TOOLS } = require("../mcp/tools");
     const { onDemandSyncSections } = require("../launcher/contextInject");
     const toolJson = JSON.stringify(serializeToolDefinitions(TOOLS));
@@ -61,6 +61,11 @@ async function buildManifest({ agent, palName, skills, parts, bundleRoot = path.
     for (const item of onDemandSyncSections()) {
         sections.push(section(item.id, "on-demand", sections.length, item.content,
             "src/launcher/contextInject.js#syncDetails", { eager: false, keywords: item.keywords }));
+    }
+    // Claude's path-scoped .claude/rules files load only when matching pal files are touched.
+    for (const rule of rules) {
+        sections.push(section("rule:" + rule.name, "on-demand", sections.length, rule.text,
+            "bundled-context/rules/" + rule.name + ".md", { eager: false }));
     }
     for (const item of bodies) {
         sections.push(section("skill-body:" + item.name, "on-demand", sections.length,

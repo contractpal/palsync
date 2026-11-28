@@ -17,7 +17,9 @@ const datasets = fs.readFileSync(path.join(SKILLS, "palbuilder-data", "reference
 const frontend = fs.readFileSync(path.join(SKILLS, "palbuilder-frontend", "SKILL.md"), "utf8");
 const exerciseAuthoring = fs.readFileSync(path.join(SKILLS, "shared", "references", "exercise-authoring.md"), "utf8");
 const palSpec = fs.readFileSync(path.join(SKILLS, "pal-spec", "SKILL.md"), "utf8");
-const routing = fs.readFileSync(path.join(__dirname, "..", "bundled-context", "CLAUDE.md"), "utf8");
+// The contract plus its path-scoped code rule (loaded whenever pal code is touched).
+const routing = ["CLAUDE.md", "rules/code.md"]
+    .map(f => fs.readFileSync(path.join(__dirname, "..", "bundled-context", f), "utf8")).join("\n");
 const verifyMechanics = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "verify-mechanics.md"), "utf8");
 const verificationPolicy = fs.readFileSync(path.join(SKILLS, "shared", "references", "verification.md"), "utf8");
 const execute = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "execute.md"), "utf8");
@@ -196,7 +198,7 @@ test("planning separates product authority from implementation; small enhancemen
     assert.match(palLoop, /Never edit a check sentence, the outcome, or a fixed contract without the user/);
     assert.match(execute, /Prefactor when the structure fights the change[\s\S]*Never refactor unrelated code/);
     assert.match(execute, /reread your diff[\s\S]*not a separate review/);
-    assert.match(routing, /Comments say \*why\*, not \*what\*[\s\S]*1–2 lines/, "one comment rule, always on");
+    assert.match(routing, /Comments say \*why\*, not \*what\*[\s\S]*1–2 lines/, "one comment rule, loaded with pal code");
     for (const [label, text] of [["pal-loop", palLoop], ["pal-fix", palFix], ["pal-spec", palSpec], ["execute", execute]]) {
         assert.doesNotMatch(text, /Comments say/, label + " must not duplicate the comment rule");
     }

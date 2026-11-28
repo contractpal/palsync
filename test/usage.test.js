@@ -1,6 +1,6 @@
 "use strict";
 // usage.js's injected-context budget: a soft-threshold flag on palsync's OWN footprint
-// (CLAUDE.palsync.md + skill descriptions + tool defs), never model token spend.
+// (.claude/rules/palsync.md + skill descriptions + tool defs), never model token spend.
 // Pure (writes to a temp dir, no network). Run: npm test.
 const { test } = require("node:test");
 const assert = require("node:assert");
@@ -178,14 +178,14 @@ test("contentStats: text ≈ bytes/4, images priced by pixel area not payload by
 });
 
 test("injectedContext stays under the soft threshold for a real workspace", () => {
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "small doc" });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "small doc" });
     const out = usage.injectedContext(ws, []);
     assert.equal(out.overSoftThreshold, false);
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
 test("injectedContext flags overSoftThreshold once the block exceeds it", () => {
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "x".repeat(usage.SOFT_THRESHOLD_BYTES + 1) });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "x".repeat(usage.SOFT_THRESHOLD_BYTES + 1) });
     const out = usage.injectedContext(ws, []);
     assert.equal(out.overSoftThreshold, true);
     assert.ok(out.total > usage.SOFT_THRESHOLD_BYTES);

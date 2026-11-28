@@ -4,7 +4,7 @@
 // palsync cannot see the model's billing. What it CAN measure honestly is its own footprint:
 //   1. how many tool calls it served this session, and how many bytes those results returned to
 //      the agent's context (recorded live by the MCP server, accumulated in .palsync.usage.json);
-//   2. the size of the context block it injects up front — CLAUDE.palsync.md + the always-on skill
+//   2. the size of the context block it injects up front — the always-on .claude/rules/palsync.md + the skill
 //      DESCRIPTIONS (frontmatter, the only part that's always loaded) + the tool definitions.
 //
 // "this session" = the current MCP server process. The tally is keyed by the server PID, so a new
@@ -41,10 +41,10 @@ const LOCK_STALE_MS = 2000;
 const tallies = new Map();
 const flushTimers = new Map();
 
-// Soft threshold for palsync's OWN injected block (CLAUDE.palsync.md + skill descriptions + tool
+// Soft threshold for palsync's OWN injected block (.claude/rules/palsync.md + skill descriptions + tool
 // defs). Not a hard limit — palsync can't see the model's actual context window — just a "this
 // has grown, go trim a skill description or a tool description" signal sized off the current
-// real total (~30KB across CLAUDE.palsync.md + 11 skills + 24 tools as of this writing).
+// real total (~30KB across the palsync doc + 11 skills + 24 tools as of this writing).
 const SOFT_THRESHOLD_BYTES = 64 * 1024;
 
 function usagePath(workspaceDir) { return path.join(workspaceDir, USAGE_FILE); }
@@ -218,14 +218,15 @@ function skillDescription(skillMd) {
 }
 
 // Measure the context block palsync injects up front (bytes on disk / in the tool table).
-//   - palsyncDoc : CLAUDE.palsync.md (the owned coding + sync contract)
+//   - palsyncDoc : .claude/rules/palsync.md (the always-on coding + sync contract; path-scoped
+//                  palsync-*.md rules load only on matching files and are not counted)
 //   - skills     : the always-on skill DESCRIPTIONS (frontmatter) — the only always-loaded part;
 //                  skill BODIES load on demand and are NOT counted (progressive disclosure).
 //   - toolDefs   : the tool descriptions the server advertises.
 function injectedContext(workspaceDir, tools) {
     const out = { palsyncDoc: 0, skills: { total: 0, perSkill: {} }, toolDefs: 0, total: 0 };
 
-    const doc = path.join(workspaceDir, "CLAUDE.palsync.md");
+    const doc = path.join(workspaceDir, ".claude", "rules", "palsync.md");
     try { out.palsyncDoc = fs.statSync(doc).size; } catch (e) { /* not present */ }
 
     const skillsDir = path.join(workspaceDir, ".claude", "skills");

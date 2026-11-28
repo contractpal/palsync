@@ -163,7 +163,7 @@ async function ensureChipSessionId(filePath, configFile, chipSessionId, format) 
 // directory was gone). chipSessionId is this pal tab's persistent id (see index.js) — every
 // request the agent's MCP child process makes for this pal then carries it as a Chip-Session-ID
 // header.
-// Keep a pal's contract docs (CLAUDE.md/CLAUDE.palsync.md, or AGENTS.md/.agents for
+// Keep a pal's contract docs (.claude/rules/palsync*.md, or AGENTS.md/.agents for
 // codex/pi/opencode) current for whichever agent it's actually being opened with — mirrors
 // the CLI launcher's own workspace.setup() (src/launcher/workspace.js), which calls this at the
 // same point in its STEPS ("inject" right before "register"). Found missing here entirely

@@ -14,14 +14,17 @@ basis that could not be reproduced.
 | Runtime | Section | Source | Bytes | Est. tokens | Loading |
 |---|---|---|---:|---:|---|
 | All | `tool-definitions` | `src/mcp/tools.js` | 30,541 | 7,636 | release-stable |
-| All | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 5,009 | 1,253 | release-stable |
+| Claude | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 2,206 | 552 | release-stable |
+| Codex/OpenCode/Pi | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 4,336 | 1,084 | release-stable |
 | All | `skill-catalog` | `bundled-context/skills/*/SKILL.md#frontmatter` | 2,787 | 697 | release-stable |
-| Claude | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,519 | 380 | workspace-stable |
-| Codex/OpenCode | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,650 | 413 | workspace-stable |
-| Pi | `sync-section` | `src/launcher/contextInject.js#syncSection` | 2,081 | 521 | workspace-stable |
+| Claude | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,352 | 338 | workspace-stable |
+| Codex/OpenCode | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,483 | 371 | workspace-stable |
+| Pi | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,914 | 479 | workspace-stable |
 | All | `sync-workflow` | `src/launcher/contextInject.js#syncDetails` | 7,992 | 1,998 | on-demand |
 | All | `creating-files` | `src/launcher/contextInject.js#syncDetails` | 4,978 | 1,245 | on-demand |
 | All | `datasets` | `src/launcher/contextInject.js#syncDetails` | 3,524 | 881 | on-demand |
+| Claude | `rule:code` | `bundled-context/rules/code.md` | 1,060 | 265 | on-demand |
+| Claude | `rule:markup` | `bundled-context/rules/markup.md` | 1,237 | 310 | on-demand |
 | All | `skill-body:console-icon` | `bundled-context/skills/console-icon/SKILL.md` | 2,876 | 719 | on-demand |
 | All | `skill-body:pal-fix` | `bundled-context/skills/pal-fix/SKILL.md` | 5,375 | 1,344 | on-demand |
 | All | `skill-body:pal-loop` | `bundled-context/skills/pal-loop/SKILL.md` | 6,685 | 1,672 | on-demand |

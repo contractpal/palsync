@@ -113,21 +113,30 @@ test("every bundled skill injects, with its references/* assets (bundle dir = so
         "shared assets do not become a discoverable skill");
 });
 
-test("Claude CLAUDE.md @imports the owned doc (real import, not backticked)", async () => {
+test("Claude pal gets .claude/rules files and palsync never writes the user's CLAUDE.md", async () => {
     const ws = tmpWorkspace();
     await ci.inject(ws, { palName: "Demo", agent: "claude" });
-    const md = fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
-    // Import must be on its own line and NOT inside backticks, or Claude Code skips it.
-    assert.ok(/^@CLAUDE\.palsync\.md$/m.test(md), "CLAUDE.md must @import on its own line");
-    assert.ok(!md.includes("`@CLAUDE.palsync.md`"), "the import must not be backtick-wrapped (code spans are not imported)");
+    assert.ok(!fs.existsSync(path.join(ws, "CLAUDE.md")), "no CLAUDE.md is created");
+    assert.ok(!fs.existsSync(path.join(ws, "CLAUDE.palsync.md")), "no CLAUDE.palsync.md is created");
 
-    // The actual rules live in the owned doc: coding contract + MCP-flavor etiquette under a stamp.
-    const doc = fs.readFileSync(path.join(ws, "CLAUDE.palsync.md"), "utf8");
+    // The always-on doc is an unscoped rules file: coding contract + MCP-flavor etiquette under a stamp.
+    const doc = fs.readFileSync(path.join(ws, ".claude/rules/palsync.md"), "utf8");
     assert.ok(/<!--\s*palsync-context v/.test(doc), "owned doc carries a version stamp");
-    assert.ok(doc.includes("GOLDEN RULES"), "owned doc includes the coding contract");
+    assert.ok(!/^---/.test(doc), "the always-on doc has no paths: frontmatter");
+    assert.ok(doc.includes("Never invent PalBuilder syntax"), "owned doc includes the coding contract");
+    assert.ok(!doc.includes("Self-close void elements"), "markup rules are not always-on for Claude");
     assert.ok(doc.includes("`pal_context`"), "owned doc routes sync details through pal_context");
     assert.ok(doc.includes("MCP server"), "owned doc describes the MCP server");
     assert.ok(!doc.includes("`palsync push`"), "Claude flavor must not use CLI subcommands");
+
+    // Markup and code rules are path-scoped, so they load only when Claude touches matching pal files.
+    const markup = fs.readFileSync(path.join(ws, ".claude/rules/palsync-markup.md"), "utf8");
+    assert.match(markup, /^---\npaths:\n[\s\S]*"fragments\/\*\*"[\s\S]*?\n---\n/, "markup rule is path-scoped");
+    assert.match(markup, /Self-close void elements/);
+    assert.match(markup, /<!--\s*palsync-context v/, "rule file carries the stamp after its frontmatter");
+    const code = fs.readFileSync(path.join(ws, ".claude/rules/palsync-code.md"), "utf8");
+    assert.match(code, /^---\npaths:\n[\s\S]*"workflows\/\*\*"[\s\S]*?\n---\n/, "code rule is path-scoped");
+    assert.match(code, /Comments say \*why\*/);
     // A Claude pal carries ONLY Claude files — no AGENTS.md / .agents skills.
     assert.ok(!fs.existsSync(path.join(ws, "AGENTS.md")), "Claude pal has no AGENTS.md");
     assert.ok(!fs.existsSync(path.join(ws, ".agents")), "Claude pal has no .agents dir");
@@ -145,7 +154,10 @@ test("Pi pal carries only AGENTS.md + .agents skills — no CLAUDE files", async
     // The full doc is inlined in AGENTS.md (no fragile @import), with the stamp + contract.
     const md = fs.readFileSync(path.join(ws, "AGENTS.md"), "utf8");
     assert.ok(/<!--\s*palsync-context v/.test(md), "AGENTS.md carries the stamp");
-    assert.ok(md.includes("GOLDEN RULES"), "AGENTS.md inlines the coding contract");
+    assert.ok(md.includes("Never invent PalBuilder syntax"), "AGENTS.md inlines the coding contract");
+    assert.ok(md.includes("Self-close void elements") && md.includes("Comments say *why*"),
+        "AGENTS.md inlines the path-scoped rules (no rules directory there)");
+    assert.ok(!/^paths:/m.test(md), "inlined rules drop their frontmatter");
     assert.ok(!md.includes("@CLAUDE.palsync.md"), "AGENTS.md must not depend on an import");
     // No Claude-owned files.
     assert.ok(!fs.existsSync(path.join(ws, "CLAUDE.palsync.md")), "Pi pal has no CLAUDE.palsync.md");
@@ -157,17 +169,45 @@ test("switching a workspace's agent cleans the other agent's palsync files, keep
     const ws = tmpWorkspace();
     fs.writeFileSync(path.join(ws, "CLAUDE.md"), "# My own notes\n", "utf8");
     await ci.inject(ws, { palName: "Demo", agent: "claude" });           // Claude first
-    assert.ok(fs.existsSync(path.join(ws, "CLAUDE.palsync.md")), "claude doc written");
+    assert.ok(fs.existsSync(path.join(ws, ".claude/rules/palsync.md")), "claude doc written");
     assert.ok(fs.existsSync(path.join(ws, ".claude/skills/pal-spec")), "claude skills written");
 
     await ci.inject(ws, { palName: "Demo", agent: "pi" });               // switch to Pi
-    assert.ok(!fs.existsSync(path.join(ws, "CLAUDE.palsync.md")), "owned doc removed on switch");
+    assert.ok(!fs.existsSync(path.join(ws, ".claude/rules/palsync.md")), "owned doc removed on switch");
     assert.ok(!fs.existsSync(path.join(ws, ".claude/skills/pal-spec")), "palsync claude skills pruned on switch");
     assert.ok(!fs.existsSync(path.join(ws, ".claude")), "emptied .claude dir removed on switch");
     assert.ok(fs.existsSync(path.join(ws, "AGENTS.md")), "AGENTS.md written on switch");
     const claudeMd = fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
     assert.ok(claudeMd.includes("# My own notes"), "user's CLAUDE.md notes survive");
     assert.ok(!claudeMd.includes("palsync managed block"), "managed block stripped from CLAUDE.md");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("Claude inject migrates the old CLAUDE.md import layout and leaves user files alone", async () => {
+    const ws = tmpWorkspace();
+    fs.writeFileSync(path.join(ws, "CLAUDE.md"), "# My own notes\n\n" + ci.BEGIN + "\n@CLAUDE.palsync.md\n" + ci.END + "\n", "utf8");
+    fs.writeFileSync(path.join(ws, "CLAUDE.palsync.md"), "<!-- palsync-context v0.0.1 -->\nold", "utf8");
+    fs.mkdirSync(path.join(ws, ".claude/rules"), { recursive: true });
+    fs.writeFileSync(path.join(ws, ".claude/rules/team.md"), "team rule", "utf8");
+    fs.writeFileSync(path.join(ws, ".claude/rules/palsync-retired.md"), "old palsync rule", "utf8");
+
+    await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    assert.ok(!fs.existsSync(path.join(ws, "CLAUDE.palsync.md")), "legacy owned doc removed");
+    const migrated = fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
+    assert.ok(migrated.startsWith("# My own notes\n"), "user notes kept");
+    assert.ok(!migrated.includes("palsync managed block") && !migrated.includes("@CLAUDE.palsync.md"),
+        "legacy import block stripped");
+    assert.ok(!fs.existsSync(path.join(ws, ".claude/rules/palsync-retired.md")), "retired palsync rule pruned");
+    assert.equal(fs.readFileSync(path.join(ws, ".claude/rules/team.md"), "utf8"), "team rule", "user rule kept");
+
+    const before = fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
+    await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    assert.equal(fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8"), before, "re-inject never touches CLAUDE.md");
+
+    await ci.inject(ws, { palName: "Demo", agent: "pi" });
+    assert.equal(fs.readFileSync(path.join(ws, ".claude/rules/team.md"), "utf8"), "team rule",
+        "agent switch keeps user rules");
+    assert.ok(!fs.existsSync(path.join(ws, ".claude/rules/palsync.md")), "agent switch removes palsync rules");
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
@@ -178,10 +218,10 @@ test("contextStatus flags a stale/missing stamp", async () => {
     assert.equal(fresh.stale, false, "freshly injected workspace is current");
     assert.equal(fresh.version, ci.VERSION);
 
-    fs.writeFileSync(path.join(ws, "CLAUDE.palsync.md"), "<!-- palsync-context v0.0.1 -->\nold", "utf8");
+    fs.writeFileSync(path.join(ws, ".claude/rules/palsync.md"), "<!-- palsync-context v0.0.1 -->\nold", "utf8");
     assert.equal((await ci.contextStatus(ws)).stale, true, "older stamp is stale");
 
-    fs.rmSync(path.join(ws, "CLAUDE.palsync.md"));
+    fs.rmSync(path.join(ws, ".claude/rules/palsync.md"));
     assert.equal((await ci.contextStatus(ws)).present, false, "missing doc reports not present");
     fs.rmSync(ws, { recursive: true, force: true });
 });
@@ -325,8 +365,8 @@ test("Codex/OpenCode/Pi always-on contract references .agents/skills and warns a
     assert.ok(!claudeDoc.includes("Read/cat"), "Claude's skill tool needs no raw-read warning");
 });
 
-test("always-on fragment routing agrees with the frontend skill", () => {
-    const contract = fs.readFileSync(path.join(__dirname, "..", "bundled-context", "CLAUDE.md"), "utf8");
+test("markup-rule fragment routing agrees with the frontend skill", () => {
+    const contract = fs.readFileSync(path.join(__dirname, "..", "bundled-context", "rules", "markup.md"), "utf8");
     const frontend = fs.readFileSync(path.join(__dirname, "..", "bundled-context", "skills", "palbuilder-frontend", "SKILL.md"), "utf8");
     for (const guidance of [contract, frontend]) {
         assert.match(guidance, /(?:fragments? (?:cannot contain|with)|Never put `<script>` inside) (?:a )?(?:fragment|`<script>`)/i);

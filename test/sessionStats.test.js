@@ -43,7 +43,7 @@ test("pal_stats exists, is read-only/idempotent, and needs no arguments", async 
 });
 
 test("pal_stats and palsync stats render the same aggregation core", async () => {
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "doc" });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "doc" });
     usage.recordToolCall(ws, "pal_validate", 40, 10, { rawBytes: 100, returnedBytes: 40, durationMs: 5 });
     usage.readUsageTally(ws);
 
@@ -178,7 +178,7 @@ test("a missing model cost reports unavailable, never $0", () => {
 });
 
 test("token figures derived from bytes are labeled estimates", () => {
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "doc" });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "doc" });
     usage.recordToolCall(ws, "pal_validate", 40, 10, { rawBytes: 100, returnedBytes: 40 });
     usage.readUsageTally(ws);
     const report = stats.buildSessionStats(ws, { tools: TOOLS });
@@ -250,7 +250,7 @@ test("stats select only the current tagged session and preserve historical windo
 });
 
 test("a non-Pi harness degrades gracefully instead of failing", () => {
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "doc" });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "doc" });
     usage.recordToolCall(ws, "pal_validate", 40, 10, { rawBytes: 100, returnedBytes: 40 });
     usage.readUsageTally(ws);
     const report = stats.buildSessionStats(ws, { tools: TOOLS });
@@ -277,7 +277,7 @@ test("a harness can hand pal_stats live counters over MCP request _meta", async 
     const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
     const { createServer } = require("../src/mcp/server");
-    const ws = tmpWorkspace({ "CLAUDE.palsync.md": "doc" });
+    const ws = tmpWorkspace({ ".claude/rules/palsync.md": "doc" });
     const server = createServer(async () => { throw new Error("stats must never need login or a lock"); },
         ws);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

@@ -74,12 +74,13 @@ test("pal_exercise guidance uses precise row scope and teaches the full CRUD flo
 
 test("pal authoring guidance routes fragment and JEXL details to frontend", () => {
     const contract = read("bundled-context/CLAUDE.md");
+    const markup = read("bundled-context/rules/markup.md");
     const frontend = read("bundled-context/skills/palbuilder-frontend/SKILL.md");
 
     mustMatch(contract, /Markup\/browser UI → `palbuilder-frontend`/,
         "the injected contract must route markup work to the frontend skill");
-    mustMatch(contract, /Use only documented `c:` attributes[^\n]*`palbuilder-frontend`/,
-        "the injected contract must direct unfamiliar tags to the owning skill");
+    mustMatch(markup, /Use only documented `c:` attributes[^\n]*`palbuilder-frontend`/,
+        "the injected markup rule must direct unfamiliar tags to the owning skill");
     mustMatch(frontend, /Apache Commons JEXL[^\n]*platform extensions/i,
         "frontend guidance must identify the actual expression engine");
     mustMatch(frontend, /data\.set\(["']first-name["'][\s\S]{0,240}\$\{info\.get\(["']first-name["']\)\}/i,
