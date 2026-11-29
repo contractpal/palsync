@@ -3,7 +3,6 @@
 // apiManager. Credentials are supplied by the caller (env for now; keychain in M3) —
 // never read from or written to disk here.
 const { CloudPistonAPIManager } = require("../../lib/apiManager");
-
 // Returns a live session ({ username, password, userId, environment:{url}, lockInfo })
 // with userId populated from Ping.do, or throws on auth failure.
 async function authenticate(url, username, password) {
@@ -16,7 +15,8 @@ async function authenticate(url, username, password) {
         userId: undefined,
         environment: { url },
         lockInfo: undefined,
-        sessionAuthToken: undefined
+        sessionAuthToken: undefined,
+        telemetryAuthToken: undefined
     };
     const ping = await CloudPistonAPIManager.authenticate(session);
     if (!ping || !ping.success) {
@@ -24,6 +24,7 @@ async function authenticate(url, username, password) {
     }
     session.userId = ping.userPath;
     session.sessionAuthToken=ping.sessionAuthToken;
+    session.telemetryAuthToken=ping.telemetryAuthToken;
     return session;
 }
 

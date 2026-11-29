@@ -5,7 +5,7 @@
 const palsyncfile = require("palsync/src/core/palsyncfile");
 const { resolvePassword, credentialError } = require("palsync/src/auth/credentialStore");
 const { authenticate } = require("palsync/src/core/session");
-
+const { startTelemetrySession, endTelemetrySession } = require("palsync/src/core/telemetry");
 // One authenticated session per pal folder, reused for the life of this Electron process —
 // NOT re-authenticated (Ping.do) on every ribbon click. This matters a lot for Debug's
 // Auto-Refresh: at a 5s interval, re-authenticating every tick was a fresh login on top of the
@@ -37,9 +37,19 @@ async function sessionForFolder(workspaceDir, chipSessionId) {
         if (!password) throw credentialError(record.cloudUrl, record.username);
         session = await authenticate(record.cloudUrl, record.username, password);
         sessionCache.set(workspaceDir, session);
+        // Telemetry sessionStart (no-op if this cloud issued no telemetry token). Chip's pal == session.
+        startTelemetrySession(session, { workspaceDir, palGuid: record.palGuid, source: "chip" });
     }
     session.chipSessionId = chipSessionId || null;
     return { session, record };
 }
 
-module.exports = { sessionForFolder };
+// Telemetry sessionEnd for every cached pal session, then forget them (a later call re-auths and
+// starts a fresh telemetry session). Called when Chip's last window closes. Never rejects.
+async function endAllSessions() {
+    const sessions = Array.from(sessionCache.values());
+    sessionCache.clear();
+    await Promise.all(sessions.map((s) => endTelemetrySession(s)));
+}
+
+module.exports = { sessionForFolder, endAllSessions };

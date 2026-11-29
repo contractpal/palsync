@@ -47,6 +47,7 @@ const palStatsWorkflow = require("./palStatsWorkflow");
 const imagesPanel = require("./imagesPanel");
 const clipboardPanel = require("./clipboardPanel");
 const workflowList = require("./workflowList");
+const palSession = require("./palSession");
 const palsyncSync = require("./palsyncSync");
 const webServicesWorkflow = require("./webServicesWorkflow");
 
@@ -809,8 +810,10 @@ app.on("second-instance", () => {
 
 app.whenReady().then(() => { buildMenu(); createWindow(); });
 
-app.on("window-all-closed", () => {
+app.on("window-all-closed", async () => {
     ptyManager.killAll();
+    // Telemetry sessionEnd — bounded so a slow/unreachable collector can't hold the app open.
+    try { await Promise.race([palSession.endAllSessions(), new Promise((r) => setTimeout(r, 2000))]); } catch (e) { /* telemetry is best-effort */ }
     if (process.platform !== "darwin") app.quit();
 });
 

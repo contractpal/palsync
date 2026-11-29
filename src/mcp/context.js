@@ -6,6 +6,7 @@
 const palsyncfile = require("../core/palsyncfile");
 const { resolvePassword, credentialError } = require("../auth/credentialStore");
 const { authenticate } = require("../core/session");
+const { startTelemetrySession } = require("../core/telemetry");
 const { LockLifecycle } = require("../lifecycle/lockLife");
 
 async function buildContext(workspaceDir, { idleMs, log = () => {}, acquireLock = true } = {}) {
@@ -17,6 +18,8 @@ async function buildContext(workspaceDir, { idleMs, log = () => {}, acquireLock 
     // src/mcp/register.js/registerOpencode.js) so every request this agent process makes for
     // this pal carries a Chip-Session-ID header (lib/apiManager.js). Absent under the plain CLI.
     session.chipSessionId = process.env.PALSYNC_CHIP_SESSION_ID || null;
+    // Telemetry sessionStart (no-op if this cloud issued no telemetry token). The pal is known here.
+    startTelemetrySession(session, { workspaceDir, palGuid: record.palGuid, source: "mcp" });
 
     // exitOnIdle:false (also the constructor default) — the MCP server's lifetime belongs to
     // its client; idle releases only the lock, and the next tool call re-acquires it.
