@@ -77,7 +77,8 @@ async function authenticate(url, username, password, opts) {
         userId: undefined,
         environment: { url },
         lockInfo: undefined,
-        sessionAuthToken: undefined
+        sessionAuthToken: undefined,
+        telemetryAuthToken: undefined
     };
 
     const rec = readRecord(url, username);
@@ -120,6 +121,7 @@ async function authenticate(url, username, password, opts) {
     }
     session.userId = ping.userPath;
     session.sessionAuthToken = ping.sessionAuthToken;
+    session.telemetryAuthToken = ping.telemetryAuthToken;
 
     if (usingCode) {
         const token = ping.sessionAuthToken;
