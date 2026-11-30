@@ -16,7 +16,7 @@ basis that could not be reproduced.
 | All | `tool-definitions` | `src/mcp/tools.js` | 31,272 | 7,818 | release-stable |
 | Claude | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 2,206 | 552 | release-stable |
 | Codex/OpenCode/Pi | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 4,336 | 1,084 | release-stable |
-| All | `skill-catalog` | `bundled-context/skills/*/SKILL.md#frontmatter` | 2,787 | 697 | release-stable |
+| All | `skill-catalog` | `bundled-context/skills/*/SKILL.md#frontmatter` | 3,475 | 869 | release-stable |
 | Claude | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,352 | 338 | workspace-stable |
 | Codex/OpenCode | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,483 | 371 | workspace-stable |
 | Pi | `sync-section` | `src/launcher/contextInject.js#syncSection` | 1,914 | 479 | workspace-stable |
@@ -25,6 +25,7 @@ basis that could not be reproduced.
 | All | `datasets` | `src/launcher/contextInject.js#syncDetails` | 3,524 | 881 | on-demand |
 | Claude | `rule:code` | `bundled-context/rules/code.md` | 1,060 | 265 | on-demand |
 | Claude | `rule:markup` | `bundled-context/rules/markup.md` | 1,237 | 310 | on-demand |
+| All | `skill-body:audithelm-init` | `bundled-context/skills/audithelm-init/SKILL.md` | 3,372 | 843 | on-demand |
 | All | `skill-body:console-icon` | `bundled-context/skills/console-icon/SKILL.md` | 2,876 | 719 | on-demand |
 | All | `skill-body:pal-fix` | `bundled-context/skills/pal-fix/SKILL.md` | 5,375 | 1,344 | on-demand |
 | All | `skill-body:pal-loop` | `bundled-context/skills/pal-loop/SKILL.md` | 6,685 | 1,672 | on-demand |
@@ -39,6 +40,11 @@ basis that could not be reproduced.
 | All | `skill-body:palbuilder-seo` | `bundled-context/skills/palbuilder-seo/SKILL.md` | 10,809 | 2,703 | on-demand |
 | All | `skill-body:palbuilder-workflow` | `bundled-context/skills/palbuilder-workflow/SKILL.md` | 12,379 | 3,095 | on-demand |
 | All | `skill-body:qa-report` | `bundled-context/skills/qa-report/SKILL.md` | 7,426 | 1,857 | on-demand |
+| All | `skill-body:seo-fix` | `bundled-context/skills/seo-fix/SKILL.md` | 2,038 | 510 | on-demand |
+| All | `skill-body:seo-geo` | `bundled-context/skills/seo-geo/SKILL.md` | 1,532 | 383 | on-demand |
+| All | `skill-body:seo-striking` | `bundled-context/skills/seo-striking/SKILL.md` | 1,634 | 409 | on-demand |
+| All | `skill-body:seo-triage` | `bundled-context/skills/seo-triage/SKILL.md` | 1,945 | 487 | on-demand |
+| All | `skill-body:seo-verify` | `bundled-context/skills/seo-verify/SKILL.md` | 1,116 | 279 | on-demand |
 | All | `skill-body:ui-replicate` | `bundled-context/skills/ui-replicate/SKILL.md` | 3,785 | 947 | on-demand |
 
 <!-- palsync generated: end -->

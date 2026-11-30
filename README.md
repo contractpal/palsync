@@ -312,6 +312,13 @@ JS, data access, background jobs, WebSockets, email, and SEO done right.
 **UI quality:** `palbuilder-frontend` carries a short CSS-reuse rule and an on-demand
 `references/ui-quality.md` bar (hierarchy, states, contrast, 390px mobile) for visible UI work.
 
+**SEO operations (AuditHelm):** run `/audithelm-init` once per pal (login through a hidden prompt
+or a secret file, link the site's AuditHelm client, SEO drift baseline, `.palsync/seo-context.md`
+brief). Then `/seo-triage`, `/seo-striking`, `/seo-fix <findingId>`, `/seo-geo`, and `/seo-verify`
+work on the linked site. They share one rule set (`shared/references/seo-rules.md`): every change is
+shown as a gated diff with a 4-field rubric and waits for your approval before a push; only
+`/seo-verify` queues a paid AuditHelm recheck. Reports go to `.palsync/seo-reports/`.
+
 **Goal-to-ship (autonomous builds):**
 
 1. **`pal-spec`** asks about what you want in plain language (no coding knowledge needed), confirms a plain-English summary, and writes `GOAL.md` (the approved outcome and acceptance checks, each with a runnable `pal_exercise` script where it can be scripted, plus fixed contracts, constraints, and non-goals). A fresh-context reviewer checks every script against its sentence before you approve.
