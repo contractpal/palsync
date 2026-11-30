@@ -19,13 +19,15 @@ const SNIPPET_CHARS = 160;
 function defaultRunner(cmd, args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     return new Promise((resolve, reject) => {
         let child;
-        try { child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] }); }
+        // detached: the child leads its own process group, so a timeout can kill npx AND the
+        // headless Chrome it starts (killing only npx would orphan Chrome).
+        try { child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], detached: true }); }
         catch (e) { reject(e); return; }
         let stdout = "", stderr = "", done = false;
         const timer = setTimeout(() => {
             if (done) return;
             done = true;
-            try { child.kill("SIGKILL"); } catch (e) { /* already gone */ }
+            killTree(child);
             reject(new Error("timed out after " + Math.round(timeoutMs / 1000) + " s"));
         }, timeoutMs);
         child.stdout.on("data", d => { if (stdout.length < 65536) stdout += d; });
@@ -35,11 +37,22 @@ function defaultRunner(cmd, args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     });
 }
 
+// Kill the child's whole process group (npx + Chrome); fall back to the child alone.
+function killTree(child) {
+    try { process.kill(-child.pid, "SIGKILL"); }
+    catch (e) { try { child.kill("SIGKILL"); } catch (e2) { /* already gone */ } }
+}
+
+// No dots: Lighthouse strips the extension from --output-path before it appends
+// .report.json/.report.html, so a base "index.html" would be written as "index.report.json".
 function slugFor(name) {
-    const s = String(name || "page").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "");
+    const s = String(name || "page").replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+/, "");
     return s || "page";
 }
 
+// Known limit: the Lighthouse CLI sends --extra-headers to EVERY origin the page loads
+// (CDNs, analytics), not only the test instance. Only the test-instance session cookie is
+// passed here, and runLighthouse redacts it from the saved reports (redactReports).
 function buildArgs(url, { cookieHeader, outputBase }) {
     const args = ["-y", LIGHTHOUSE_PKG, url,
         "--output=json", "--output=html", "--output-path=" + outputBase,
@@ -59,7 +72,8 @@ function compactSavings(audit) {
 }
 
 function compactItems(audit) {
-    const items = ((audit.details || {}).items || []).slice(0, MAX_ITEMS);
+    const all = (audit.details || {}).items;
+    const items = (Array.isArray(all) ? all : []).filter(it => it && typeof it === "object").slice(0, MAX_ITEMS);
     const out = [];
     for (const it of items) {
         if (!it || typeof it !== "object") continue;
@@ -102,6 +116,18 @@ function lastLine(text) {
     return lines.length ? lines[lines.length - 1].slice(0, 300) : "";
 }
 
+// Lighthouse copies --extra-headers into lhr.configSettings.extraHeaders, so the session
+// cookie would land in the saved reports. Drop it from the JSON and scrub the HTML.
+function redactReports(lhr, cookieHeader, jsonPath, htmlPath) {
+    if (lhr && lhr.configSettings && typeof lhr.configSettings === "object") delete lhr.configSettings.extraHeaders;
+    fs.writeFileSync(jsonPath, JSON.stringify(lhr));
+    if (!cookieHeader || !fs.existsSync(htmlPath)) return;
+    let html = fs.readFileSync(htmlPath, "utf8");
+    const forms = [cookieHeader, JSON.stringify(cookieHeader).slice(1, -1)];
+    for (const f of forms) if (f) html = html.split(f).join("[redacted]");
+    fs.writeFileSync(htmlPath, html);
+}
+
 // Run Lighthouse on one URL. Never throws: failures return { skipped: true, reason }.
 async function runLighthouse(url, { cookieHeader = "", workspaceDir, name = "page", runner = defaultRunner, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     const outDir = path.join(workspaceDir || process.cwd(), ".palsync", "lighthouse");
@@ -110,7 +136,7 @@ async function runLighthouse(url, { cookieHeader = "", workspaceDir, name = "pag
     const htmlPath = outputBase + ".report.html";
     try {
         fs.mkdirSync(outDir, { recursive: true });
-        try { fs.unlinkSync(jsonPath); } catch (e) { /* no old report */ }
+        for (const p of [jsonPath, htmlPath]) { try { fs.unlinkSync(p); } catch (e) { /* no old report */ } }
         let timer;
         const timeout = new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error("timed out after " + Math.round(timeoutMs / 1000) + " s")), timeoutMs);
@@ -122,7 +148,9 @@ async function runLighthouse(url, { cookieHeader = "", workspaceDir, name = "pag
             const why = lastLine(r && r.stderr) || lastLine(r && r.stdout) || "no report written";
             return { skipped: true, reason: "Lighthouse failed (exit " + (r ? r.code : "?") + "): " + why };
         }
-        const parsed = parseLhr(JSON.parse(fs.readFileSync(jsonPath, "utf8")));
+        const lhr = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+        redactReports(lhr, cookieHeader, jsonPath, htmlPath);
+        const parsed = parseLhr(lhr);
         const rel = p => path.relative(workspaceDir || process.cwd(), p);
         return Object.assign(parsed, { report: { json: rel(jsonPath), html: fs.existsSync(htmlPath) ? rel(htmlPath) : null } });
     } catch (e) {
@@ -147,4 +175,4 @@ function summarizeLighthouse(results) {
     return { ran, skipped, lowest };
 }
 
-module.exports = { runLighthouse, parseLhr, summarizeLighthouse, buildArgs, defaultRunner, DEFAULT_TIMEOUT_MS, LIGHTHOUSE_PKG };
+module.exports = { runLighthouse, parseLhr, summarizeLighthouse, buildArgs, slugFor, defaultRunner, DEFAULT_TIMEOUT_MS, LIGHTHOUSE_PKG };

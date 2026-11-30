@@ -7,7 +7,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { runLighthouse, parseLhr } = require("../src/core/lighthouse");
+const { runLighthouse, parseLhr, defaultRunner } = require("../src/core/lighthouse");
 const { runSeoAudit, formatSeoAudit } = require("../src/core/seoAudit");
 const { seoEnvelopeResults, lighthouseEnvelopeField } = require("../src/mcp/tools");
 
@@ -42,13 +42,19 @@ const LHR = {
 
 function tmpWs() { return fs.mkdtempSync(path.join(os.tmpdir(), "palsync-lh-")); }
 
-// Stub runner: records args and writes the fixture LHR + HTML where --output-path points.
+// Stub runner: records args and writes the fixture LHR + HTML the way real Lighthouse names
+// them: strip path.extname from --output-path, then append .report.json/.report.html.
+// Like real Lighthouse, it copies --extra-headers into configSettings and the HTML.
 function stubRunner(calls, lhr = LHR) {
     return async (cmd, args) => {
         calls.push({ cmd, args });
-        const base = args.find(a => a.startsWith("--output-path=")).slice("--output-path=".length);
-        fs.writeFileSync(base + ".report.json", JSON.stringify(lhr));
-        fs.writeFileSync(base + ".report.html", "<html></html>");
+        const out = args.find(a => a.startsWith("--output-path=")).slice("--output-path=".length);
+        const base = out.slice(0, out.length - path.extname(out).length);
+        const extra = args.find(a => a.startsWith("--extra-headers="));
+        const headers = extra ? JSON.parse(extra.slice("--extra-headers=".length)) : undefined;
+        const full = Object.assign({}, lhr, { configSettings: { formFactor: "mobile", extraHeaders: headers } });
+        fs.writeFileSync(base + ".report.json", JSON.stringify(full));
+        fs.writeFileSync(base + ".report.html", "<html><script>window.__LIGHTHOUSE_JSON__ = " + JSON.stringify(full) + ";</script></html>");
         return { code: 0, stdout: "", stderr: "" };
     };
 }
@@ -77,9 +83,66 @@ test("runLighthouse spawns npx lighthouse@13 headless with Cookie extra-headers 
     assert.deepStrictEqual(r.failed.find(a => a.id === "image-alt").items, [{ selector: "body > img", snippet: "<img src=\"hero.png\">" }]);
     for (const a of r.failed) for (const k of ["id", "title", "displayValue", "savings", "items"]) assert.ok(k in a, k);
 
-    assert.equal(r.report.json, path.join(".palsync", "lighthouse", "index.html.report.json"));
+    // Page "index.html": the expected path matches what Lighthouse really writes (no dots in the base).
+    assert.equal(r.report.json, path.join(".palsync", "lighthouse", "index_html.report.json"));
+    assert.equal(r.report.html, path.join(".palsync", "lighthouse", "index_html.report.html"));
     assert.ok(fs.existsSync(path.join(ws, r.report.json)));
     assert.ok(fs.existsSync(path.join(ws, r.report.html)));
+
+    // The session cookie never stays in the saved reports.
+    const json = fs.readFileSync(path.join(ws, r.report.json), "utf8");
+    const html = fs.readFileSync(path.join(ws, r.report.html), "utf8");
+    for (const text of [json, html]) {
+        assert.ok(!text.includes("sid=abc"), "cookie leaked");
+        assert.ok(!text.includes(JSON.stringify("sid=abc; t=1").slice(1, -1)), "escaped cookie leaked");
+    }
+    assert.equal(JSON.parse(json).configSettings.extraHeaders, undefined);
+    assert.equal(JSON.parse(json).configSettings.formFactor, "mobile");
+    assert.match(html, /\[redacted\]/);
+});
+
+test("runLighthouse redacts a JSON-escaped cookie value from the HTML report", async () => {
+    const ws = tmpWs();
+    const cookie = "sid=\"q\\x\"";
+    const r = await runLighthouse("https://x.test/", { cookieHeader: cookie, workspaceDir: ws, name: "a.b.html", runner: stubRunner([]) });
+    assert.equal(r.report.json, path.join(".palsync", "lighthouse", "a_b_html.report.json"));
+    for (const p of [r.report.json, r.report.html]) {
+        const text = fs.readFileSync(path.join(ws, p), "utf8");
+        assert.ok(!text.includes(cookie) && !text.includes(JSON.stringify(cookie).slice(1, -1)), p);
+    }
+});
+
+test("runLighthouse removes stale JSON and HTML reports before a run", async () => {
+    const ws = tmpWs();
+    const dir = path.join(ws, ".palsync", "lighthouse");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index_html.report.json"), JSON.stringify(LHR));
+    fs.writeFileSync(path.join(dir, "index_html.report.html"), "<html>old</html>");
+    const r = await runLighthouse("https://x.test/", { workspaceDir: ws, name: "index.html", runner: async () => ({ code: 1, stdout: "", stderr: "boom" }) });
+    assert.equal(r.skipped, true);
+    assert.match(r.reason, /boom/);
+    assert.ok(!fs.existsSync(path.join(dir, "index_html.report.json")));
+    assert.ok(!fs.existsSync(path.join(dir, "index_html.report.html")));
+});
+
+test("parseLhr ignores non-object items before taking at most 3", () => {
+    const r = parseLhr({ categories: {}, audits: { x: { id: "x", title: "X", score: 0, details: { items: [null, "s", 5, { url: "u1" }, { url: "u2" }, { url: "u3" }, { url: "u4" }] } } } });
+    assert.deepStrictEqual(r.failed[0].items, [{ url: "u1" }, { url: "u2" }, { url: "u3" }]);
+});
+
+test("defaultRunner timeout kills the whole process group (no orphaned grandchild)", { skip: process.platform === "win32" }, async () => {
+    const ws = tmpWs();
+    const pidFile = path.join(ws, "grandchild.pid");
+    const script = "const { spawn } = require('child_process'); const fs = require('fs');"
+        + "const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });"
+        + "fs.writeFileSync(" + JSON.stringify(pidFile) + ", String(c.pid)); setInterval(() => {}, 1000);";
+    await assert.rejects(defaultRunner(process.execPath, ["-e", script], { timeoutMs: 1500 }), /timed out/);
+    const pid = Number(fs.readFileSync(pidFile, "utf8"));
+    let alive = true;
+    for (let i = 0; i < 40 && alive; i++) {
+        try { process.kill(pid, 0); await new Promise(r => setTimeout(r, 50)); } catch (e) { alive = false; }
+    }
+    assert.equal(alive, false, "grandchild still running");
 });
 
 test("parseLhr drops passing (>= 0.9) and null-score audits", () => {
@@ -175,6 +238,19 @@ test("runSeoAudit runs Lighthouse on the landing page in the no-pages path", asy
     assert.equal(res.lighthouse.scores.performance, 62);
     assert.equal(res.lighthouseSummary.lowest.performance, 62);
     assert.match(formatSeoAudit(res), /Lighthouse \(advisory\): performance 62/);
+});
+
+test("formatSeoAudit: noindex header names Lighthouse, and failed Lighthouse audits are not fully clean", () => {
+    const lh = { scores: { performance: 50 }, failed: [{ id: "lcp", title: "LCP", score: 0.2, displayValue: null, savings: null, items: [] }] };
+    const text = formatSeoAudit({ pages: [
+        { page: "a.html", findings: [], noindex: true, lighthouse: lh },
+        { page: "b.html", findings: [], lighthouse: lh },
+        { page: "c.html", findings: [], lighthouse: { scores: { performance: 100 }, failed: [] } },
+        { page: "d.html", findings: [], noindex: true }
+    ], errors: 0, warnings: 0, pageCount: 4 });
+    assert.match(text, /a\.html \(noindex — SEO warnings suppressed; Lighthouse still shown\):/);
+    assert.ok(!/a\.html \(noindex — warnings suppressed\)/.test(text));
+    assert.match(text, /2\/4 pages fully clean\./);
 });
 
 test("formatter and envelope show bounded per-page Lighthouse scores and failed audits as warnings", async () => {

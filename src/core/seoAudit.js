@@ -318,11 +318,15 @@ function formatSeoAudit(result) {
         for (const p of result.pages) {
             if (p.fetchFailed) { lines.push(p.page + ": ERROR — page did not render (HTTP " + p.status + "). Check the route in the workflow and the pal.json entry."); continue; }
             if (!p.findings.length && !p.lighthouse) continue;
-            lines.push(p.page + (p.noindex ? " (noindex — warnings suppressed)" : "") + ":");
+            // noindex suppresses SEO warnings only; advisory Lighthouse warnings still show.
+            const noindex = p.noindex ? (p.lighthouse ? " (noindex — SEO warnings suppressed; Lighthouse still shown)" : " (noindex — warnings suppressed)") : "";
+            lines.push(p.page + noindex + ":");
             appendGroupedFindings(lines, p.findings);
             lines.push(...lighthouseLines(p.lighthouse, "   "));
         }
-        const clean = result.pages.filter(p => !p.fetchFailed && !p.findings.length).length;
+        // Fully clean = no SEO findings AND no failed Lighthouse audits.
+        const clean = result.pages.filter(p => !p.fetchFailed && !p.findings.length
+            && !(p.lighthouse && Array.isArray(p.lighthouse.failed) && p.lighthouse.failed.length)).length;
         lines.push(clean + "/" + result.pageCount + " pages fully clean.");
         return lines.join("\n");
     }
