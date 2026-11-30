@@ -5,7 +5,8 @@ description: "/seo-fix <findingId>: one AuditHelm finding to a checked local fix
 
 # seo-fix: one finding to a checked local fix
 
-Follow `../shared/references/seo-rules.md`. Argument: the AuditHelm `findingId`.
+Follow `../shared/references/seo-rules.md`. Argument: the AuditHelm `findingId`. The AUTO/HUMAN
+classes are in `../shared/references/seo-autofix-classes.md`; `/seo-autofix` fixes all AUTO items.
 
 1. Linked-site check (rules file). If the site is not linked, stop and point to `/audithelm-init`.
 2. `audithelm_triage` and find the finding in it. If it is absent, stop and say so.

@@ -329,7 +329,10 @@ or a secret file, link the site's AuditHelm client, SEO drift baseline, `.palsyn
 brief). Then `/seo-triage`, `/seo-striking`, `/seo-fix <findingId>`, `/seo-geo`, and `/seo-verify`
 work on the linked site. They share one rule set (`shared/references/seo-rules.md`): every change is
 shown as a gated diff with a 4-field rubric and waits for your approval before a push; only
-`/seo-verify` queues a paid AuditHelm recheck. Reports go to `.palsync/seo-reports/`.
+`/seo-verify` queues a paid AuditHelm recheck. `/seo-autofix` runs the full audit, fixes and pushes
+the safe AUTO class (`shared/references/seo-autofix-classes.md`) when all local checks pass, and asks
+you to approve each HUMAN-judgment item; it queues a recheck only after you agree, when the last check
+is missing or older than 7 days. You still deploy in PalBuilder. Reports go to `.palsync/seo-reports/`.
 
 **Goal-to-ship (autonomous builds):**
 

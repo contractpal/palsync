@@ -1,6 +1,6 @@
 # SEO operating rules (AuditHelm + PalSync)
 
-Shared by `seo-triage`, `seo-striking`, `seo-fix`, `seo-geo`, and `seo-verify`. One site per
+Shared by `seo-triage`, `seo-striking`, `seo-fix`, `seo-geo`, `seo-verify`, and `seo-autofix`. One site per
 workspace: the site is this pal, and AuditHelm uses the client linked in `.palsync/audithelm.json`.
 
 ## Site files
@@ -20,19 +20,24 @@ tell the user to run `/audithelm-init`. Do not guess a clientId.
 - **MCP (`palsync` server):** `audithelm_clients`, `audithelm_triage {all?}`,
   `audithelm_striking_distance {minImpressions?=100, minPos?=8, maxPos?=20}`, `audithelm_crawl_pages`,
   `audithelm_dataforseo`, `audithelm_update_finding {findingId, status?, assignee?, note?, dismissReason?}`,
-  `audithelm_recheck`. Omit `clientId`: the tools use the linked client.
-- **CLI fallback** (when the tools are not listed): `palsync audithelm triage|striking-distance|crawl-pages|dataforseo|recheck --json`
+  `audithelm_recheck`, and the fix-data reads `audithelm_link_checks {brokenOnly?=true}`,
+  `audithelm_page_facts {url?}`, `audithelm_requirements {reqIds?}`. Omit `clientId`: the tools use
+  the linked client.
+- **CLI fallback** (when the tools are not listed): `palsync audithelm triage|striking-distance|crawl-pages|dataforseo|recheck|link-checks|page-facts|requirements --json`
   and `palsync audithelm update-finding <findingId> [--status <s>] [--note <text>] [--dismiss-reason <text>] --json`.
 - **Local checks:** `palsync seo lint --dir . [--domain <host>] --json`, `palsync seo schema --dir . --json`,
   `palsync seo agentic --dir . --json`, and
   `palsync seo drift --diff|--snapshot --baseline .palsync/seo-baseline.json --dir . --json`.
 - `audithelm_update_finding` and `audithelm_recheck` change live AuditHelm state. `audithelm_recheck`
-  queues a paid check. Run them only in the skill that calls for them. Only `seo-verify` runs a recheck.
+  queues a paid check. Run them only in the skill that calls for them. Only `seo-verify` runs a recheck, and
+  `seo-autofix` after the user agrees.
 
 ## Rule 1: fix-forward diff gating
 
-Never auto-push or bulk-edit a live PalBuilder site. Before any `pal_push` / `palsync push`, show each
-change as:
+Never auto-push or bulk-edit a live PalBuilder site. One exception: items in the AUTO class of
+`seo-autofix-classes.md` may be fixed and pushed without per-diff approval when all local checks
+(`seo lint`, `seo schema`, `seo drift --diff`, and `seo agentic` when relevant) pass. Every other
+change still needs explicit approval. Before any other `pal_push` / `palsync push`, show each change as:
 
 ```
 FILE: <path in this pal>
@@ -92,4 +97,5 @@ Snapshot (`seo drift --snapshot`) only after an approved push is done, in `seo-v
 - JSON-LD describes only what the page visibly shows: FAQPage text matches visible text,
   BreadcrumbList matches the real URL hierarchy, Organization `sameAs`/`logo`/`url` are real live values.
 - Do not stuff keywords. Proposals stay in line with `.palsync/seo-context.md`.
-- SEO skills propose and check. Only an explicit user approval leads to a push.
+- SEO skills propose and check. Only an explicit user approval leads to a push, except AUTO-class
+  fixes (Rule 1).

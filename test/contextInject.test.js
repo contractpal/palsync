@@ -95,10 +95,11 @@ test("every bundled skill injects, with its references/* assets (bundle dir = so
         .filter(e => e.isDirectory() && fs.existsSync(path.join(bundled, e.name, "SKILL.md")))
         .map(e => e.name);
     assert.ok(names.includes("palbuilder-seo"), "palbuilder-seo is in the bundle (it must load with no opt-in flag)");
-    for (const name of ["audithelm-init", "seo-triage", "seo-striking", "seo-fix", "seo-geo", "seo-verify"]) {
+    for (const name of ["audithelm-init", "seo-triage", "seo-striking", "seo-fix", "seo-geo", "seo-verify", "seo-autofix"]) {
         assert.ok(names.includes(name), name + " is in the bundle");
     }
     assert.ok(fs.existsSync(path.join(skillsDir, "shared", "references", "seo-rules.md")), "shared SEO rules injected");
+    assert.ok(fs.existsSync(path.join(skillsDir, "shared", "references", "seo-autofix-classes.md")), "AUTO/HUMAN classes injected");
     for (const name of names) {
         assert.ok(fs.existsSync(path.join(skillsDir, name, "SKILL.md")), name + " SKILL.md injected");
         const refsDir = path.join(bundled, name, "references");

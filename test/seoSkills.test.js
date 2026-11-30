@@ -8,13 +8,17 @@ const path = require("path");
 
 const SKILLS = path.join(__dirname, "..", "bundled-context", "skills");
 const RULES_FILE = path.join(SKILLS, "shared", "references", "seo-rules.md");
-const SEO_SKILLS = ["seo-triage", "seo-striking", "seo-fix", "seo-geo", "seo-verify"];
+const CLASSES_FILE = path.join(SKILLS, "shared", "references", "seo-autofix-classes.md");
+const SEO_SKILLS = ["seo-triage", "seo-striking", "seo-fix", "seo-geo", "seo-verify", "seo-autofix"];
 const NEW_SKILLS = ["audithelm-init", ...SEO_SKILLS];
+// Skills allowed to queue the paid recheck (seo-autofix only after the user agrees).
+const RECHECK_SKILLS = ["seo-verify", "seo-autofix"];
 
 const read = file => fs.readFileSync(file, "utf8");
 const skillText = name => read(path.join(SKILLS, name, "SKILL.md"));
 const texts = () => NEW_SKILLS.map(name => ({ name, text: skillText(name) }))
-    .concat([{ name: "shared/references/seo-rules.md", text: read(RULES_FILE) }]);
+    .concat([{ name: "shared/references/seo-rules.md", text: read(RULES_FILE) },
+        { name: "shared/references/seo-autofix-classes.md", text: read(CLASSES_FILE) }]);
 
 function usageSubcommands(usage, group) {
     const re = new RegExp("palsync " + group + " ([a-z-]+)", "g");
@@ -97,11 +101,48 @@ test("the shared rules hold diff gating, the rubric, and the data rules once", (
     }
 });
 
-test("only seo-verify runs a recheck", () => {
+test("only seo-verify and seo-autofix run a recheck", () => {
     for (const name of NEW_SKILLS) {
         const runs = /audithelm_recheck|palsync audithelm recheck/.test(skillText(name));
-        assert.equal(runs, name === "seo-verify", name + (runs ? " must not" : " must") + " run a recheck");
+        const allowed = RECHECK_SKILLS.includes(name);
+        assert.equal(runs, allowed, name + (runs ? " must not" : " must") + " run a recheck");
     }
+});
+
+test("seo-autofix follows the 6-step flow and the shared AUTO/HUMAN classes", () => {
+    const text = skillText("seo-autofix");
+    for (const needle of ["../shared/references/seo-autofix-classes.md", "/audithelm-init", "7 days",
+        "ask the user once before `audithelm_recheck`", "already_running", "audithelm_triage {all: true}",
+        "audithelm_requirements", "audithelm_crawl_pages", "audithelm_page_facts", "audithelm_link_checks",
+        "audithelm_dataforseo", "audithelm_striking_distance", "Unsure → HUMAN", "without asking",
+        "palsync seo lint", "palsync seo schema", "palsync seo agentic",
+        "palsync seo drift --diff --baseline .palsync/seo-baseline.json", "no per-diff approval",
+        "status: \"In progress\"", "audithelm_update_finding", "4 rubric fields", "FILE / ISSUE / PROPOSED DIFF / WHY",
+        "Do not apply them", "multi-select", ".palsync/seo-reports/YYYY-MM-DD-autofix.md", "deploy in",
+        "/seo-verify"]) {
+        assert.ok(text.includes(needle), "seo-autofix must cover " + needle);
+    }
+    // Steps appear in order.
+    const order = ["**Site and check.**", "**Gather.**", "**Classify**", "**AUTO.**", "**HUMAN.**", "**Report.**"]
+        .map(s => text.indexOf(s));
+    assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), "steps in order: " + order);
+});
+
+test("seo-autofix-classes defines the AUTO allow-list; unsure or claim-changing is HUMAN", () => {
+    const text = read(CLASSES_FILE);
+    for (const needle of ["## AUTO", "## HUMAN", "Unsure → HUMAN", "claim", "Title or meta description",
+        "Canonical", "H1", "Heading order", "html lang", "Viewport", "alt text", "Broken internal link",
+        "Redirect chain", "JSON-LD", "robots.txt", "llms.txt", "sitemap", "noindex", "Mixed content",
+        "Pricing", "aggregateRating", "New content", "removal of pages", "cannibalization", "backlinks",
+        "unsure"]) {
+        assert.ok(text.includes(needle), "seo-autofix-classes.md must include " + needle);
+    }
+    const rules = read(RULES_FILE);
+    const rule1 = rules.slice(rules.indexOf("## Rule 1"), rules.indexOf("## Rule 2"));
+    assert.match(rule1, /AUTO class of\s+`seo-autofix-classes\.md`/, "Rule 1 names the AUTO class");
+    assert.match(rule1, /without per-diff approval/);
+    assert.match(rule1, /Every other\s+change still needs explicit approval/);
+    assert.match(skillText("seo-fix"), /\.\.\/shared\/references\/seo-autofix-classes\.md/, "seo-fix links the classes");
 });
 
 test("audithelm-init covers every setup step and never asks for a secret in chat", () => {
