@@ -134,6 +134,20 @@ function sampleRows(sample) {
     }));
 }
 
+// gsc.js stores the paired query/page sample as a bare list of {query, page, clicks, impressions,
+// ctr, position} with string numbers. Older snapshots and CSV imports have an empty list.
+function queryPageRows(sample) {
+    const rows = Array.isArray(sample) ? sample : (sample && Array.isArray(sample.rows) ? sample.rows : []);
+    return rows.map(row => ({
+        query: String(row.query == null ? "" : row.query),
+        page: String(row.page == null ? "" : row.page),
+        clicks: num(row.clicks),
+        impressions: num(row.impressions),
+        ctr: num(row.ctr),
+        position: num(row.position)
+    }));
+}
+
 function compactSearchConsole(sc) {
     if (!sc) return null;
     return {
@@ -194,9 +208,25 @@ function strikingRows(rows, { minImpressions, minPos, maxPos }) {
         .sort((a, b) => b.upsideClicks - a.upsideClicks || b.impressions - a.impressions || a.position - b.position);
 }
 
-// AuditHelm stores the query and page samples as two single-dimension lists (no query->page
-// pairs), so "grouped by page" is the page list itself under the same position/impression
-// bounds; queries are ranked on their own. Both are top-25 samples, not the full property.
+// Groups paired query/page rows by the exact ranking page URL: pages by total upside, queries
+// within a page by upside (strikingRows order).
+function groupByPage(rows) {
+    const byPage = new Map();
+    for (const r of rows) {
+        if (!byPage.has(r.page)) byPage.set(r.page, { page: r.page, upsideClicks: 0, impressions: 0, clicks: 0, queries: [] });
+        const g = byPage.get(r.page);
+        g.upsideClicks += r.upsideClicks;
+        g.impressions += r.impressions;
+        g.clicks += r.clicks;
+        g.queries.push({ query: r.query, clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position, upsideClicks: r.upsideClicks });
+    }
+    return [...byPage.values()]
+        .sort((a, b) => b.upsideClicks - a.upsideClicks || b.impressions - a.impressions || (a.page < b.page ? -1 : a.page > b.page ? 1 : 0));
+}
+
+// With AuditHelm's paired query/page sample (top 100 rows), queries are grouped under the page
+// that ranks for them (groupedByPage: true). Older snapshots and CSV imports have no pairs, so the
+// result falls back to the two separate top-25 query and page lists (groupedByPage: false).
 async function strikingDistance(call, clientId, opts = {}) {
     const id = idParam(clientId, "clientId");
     const bounds = {
@@ -211,7 +241,28 @@ async function strikingDistance(call, clientId, opts = {}) {
     const search = await call("getSearchConsole", { clientId: id });
     const sc = search.searchConsole;
     if (!sc) {
-        return { ok: true, clientId: Number(id), bounds, searchConsole: null, queries: [], pages: [], note: "No Search Console data is stored for this client." };
+        return { ok: true, clientId: Number(id), bounds, groupedByPage: false, searchConsole: null, queries: [], pages: [], note: "No Search Console data is stored for this client." };
+    }
+    const period = { start: sc.periodStart, end: sc.periodEnd, property: sc.property };
+    const pairs = queryPageRows(sc.queryPages);
+    if (pairs.length > 0) {
+        const matched = strikingRows(pairs, bounds);
+        const pages = groupByPage(matched);
+        return {
+            ok: true,
+            clientId: Number(id),
+            bounds,
+            groupedByPage: true,
+            period,
+            totals: {
+                queries: matched.length,
+                pages: pages.length,
+                upsideClicks: matched.reduce((s, q) => s + q.upsideClicks, 0)
+            },
+            pages,
+            note: "Upside = impressions x " + TARGET_CTR + " (about position-3 CTR) - clicks. Queries are grouped by the " +
+                "exact page URL that ranks for them, from AuditHelm's top-" + pairs.length + " query-page rows (not the full property)."
+        };
     }
     const queries = strikingRows(sampleRows(sc.topQueries), bounds);
     const pages = strikingRows(sampleRows(sc.topPages), bounds);
@@ -219,7 +270,8 @@ async function strikingDistance(call, clientId, opts = {}) {
         ok: true,
         clientId: Number(id),
         bounds,
-        period: { start: sc.periodStart, end: sc.periodEnd, property: sc.property },
+        groupedByPage: false,
+        period,
         totals: {
             queries: queries.length,
             pages: pages.length,

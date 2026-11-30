@@ -42,7 +42,7 @@ const AUDITHELM_TOOLS = [
         Object.assign({ all: z.boolean().optional() }, clientIdShape), READ,
         (client, a) => client.triage(a.clientId, { all: !!a.all })),
     makeTool("audithelm_striking_distance", "Find striking-distance queries",
-        "Search Console queries and pages ranking between minPos (8) and maxPos (20) with at least minImpressions (100), sorted by estimated click upside.",
+        "Search Console queries ranking between minPos (8) and maxPos (20) with at least minImpressions (100), sorted by estimated click upside. groupedByPage:true groups queries under the exact ranking page URL; groupedByPage:false (older data) returns separate pages and queries lists.",
         Object.assign({
             minImpressions: z.number().min(0).optional(),
             minPos: z.number().min(0).optional(),

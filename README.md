@@ -196,8 +196,10 @@ pay no tool bytes. Configure them in the environment (never in a committed file)
 Errors come back as structured codes: `invalid_api_key`, `unknown_action`, `not_found`,
 `check_already_running` (`recheck` reports that last one as `state: "already_running"`, not a
 failure), plus local `not_configured`, `auth_failed`, `invalid_input`, `network_error`,
-`bad_response`. `striking-distance` ranks AuditHelm's stored top-25 query and page samples;
-AuditHelm does not store query-to-page pairs, so queries are not mapped to pages.
+`bad_response`. `striking-distance` groups queries by the exact ranking page URL when AuditHelm
+returns its paired query-page sample (`queryPages`, top 100 rows; `groupedByPage: true`). Older
+snapshots and CSV imports have no pairs, so it ranks the separate top-25 query and page samples
+instead (`groupedByPage: false`).
 
 ### Verification and final review settings
 

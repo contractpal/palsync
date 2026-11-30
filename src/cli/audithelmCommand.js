@@ -67,6 +67,15 @@ const HUMAN = {
     "striking-distance"(r) {
         if (!r.period) { line(r.note); return; }
         line("Striking distance: pos " + r.bounds.minPos + "-" + r.bounds.maxPos + ", >= " + r.bounds.minImpressions + " impressions (" + r.period.start + ".." + r.period.end + ")");
+        if (r.groupedByPage) {
+            line("  Pages (" + r.pages.length + "), queries grouped by ranking URL:");
+            for (const p of r.pages) {
+                line("    +" + p.upsideClicks + "  " + p.page + " (" + p.impressions + " imp)");
+                for (const q of p.queries) line("        +" + q.upsideClicks + "  " + q.query + " (" + q.impressions + " imp, pos " + q.position.toFixed(1) + ")");
+            }
+            line("  " + r.note);
+            return;
+        }
         line("  Pages (" + r.pages.length + "):");
         for (const p of r.pages) line("    +" + p.upsideClicks + "  " + p.label + " (" + p.impressions + " imp, pos " + p.position.toFixed(1) + ")");
         line("  Queries (" + r.queries.length + "):");

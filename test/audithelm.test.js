@@ -275,6 +275,50 @@ test("strikingDistance: no Search Console data gives empty lists and ok", async 
     assert.deepEqual(d.pages, []);
 });
 
+const QP_ROWS = Object.assign({}, SD_ROWS, {
+    queryPages: [
+        // /a: upside 90 + 10 = 100
+        { query: "a-big", page: "https://acme.test/a", clicks: "10", impressions: "1000", ctr: "0.01", position: "8" },
+        { query: "a-small", page: "https://acme.test/a", clicks: "40", impressions: "500", ctr: "0.08", position: "20" },
+        // /b: upside 150
+        { query: "b-only", page: "https://acme.test/b", clicks: "50", impressions: "2000", ctr: "0.025", position: "11.4" },
+        // the same query ranking on a second URL stays under that URL
+        { query: "a-big", page: "https://acme.test/c", clicks: "0", impressions: "100", ctr: "0", position: "15" },
+        // excluded: position 7.9, position 20.1, impressions 99
+        { query: "too-high", page: "https://acme.test/a", clicks: "0", impressions: "9000", ctr: "0", position: "7.9" },
+        { query: "too-low", page: "https://acme.test/b", clicks: "0", impressions: "9000", ctr: "0", position: "20.1" },
+        { query: "too-few", page: "https://acme.test/d", clicks: "0", impressions: "99", ctr: "0", position: "12" }
+    ]
+});
+
+test("strikingDistance: queryPages groups queries by exact page URL, pages and queries by upside", async () => {
+    const d = await clientFor({ getSearchConsole: { body: { ok: true, searchConsole: QP_ROWS } } })
+        .client.strikingDistance(7);
+    assert.equal(d.ok, true);
+    assert.strictEqual(d.groupedByPage, true);
+    assert.strictEqual(d.queries, undefined);
+    assert.deepEqual(d.pages.map(p => p.page), ["https://acme.test/b", "https://acme.test/a", "https://acme.test/c"]);
+    assert.deepEqual(d.pages.map(p => p.upsideClicks), [150, 100, 10]);
+    assert.deepEqual(d.pages[1].queries.map(q => [q.query, q.upsideClicks]), [["a-big", 90], ["a-small", 10]]);
+    assert.strictEqual(d.pages[0].queries[0].position, 11.4);
+    assert.strictEqual(d.pages[0].impressions, 2000);
+    assert.deepEqual(d.totals, { queries: 4, pages: 3, upsideClicks: 260 });
+    assert.deepEqual(d.period, { start: "2026-10-01", end: "2026-10-31", property: "sc-domain:acme.test" });
+});
+
+test("strikingDistance: empty or missing queryPages falls back to the two ungrouped lists", async () => {
+    for (const sc of [Object.assign({}, SD_ROWS, { queryPages: [] }), SD_ROWS]) {
+        const d = await clientFor({ getSearchConsole: { body: { ok: true, searchConsole: sc } } })
+            .client.strikingDistance(7);
+        assert.strictEqual(d.groupedByPage, false);
+        assert.deepEqual(d.pages.map(p => p.label), ["/features", "/pricing"]);
+        assert.equal(d.queries.length, 4);
+    }
+    const none = await clientFor({ getSearchConsole: { body: { ok: true, searchConsole: null } } })
+        .client.strikingDistance(7);
+    assert.strictEqual(none.groupedByPage, false);
+});
+
 // ---------------------------------------------------------------- updateFinding
 
 test("updateFinding: dismissing needs a reason, and the reason reaches the request body", async () => {
