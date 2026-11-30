@@ -12,11 +12,11 @@ const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
 const { createServer, TOOLS } = require("../src/mcp/server");
 const metadata = require("../src/mcp/pi-tools.json");
 const { routeTools } = require("../src/core/piHelpers");
-const { tmpWorkspace } = require("./helpers");
+const { tmpWorkspace, createTestServer } = require("./helpers");
 
 async function connect(workspaceDir) {
     const ws = workspaceDir || tmpWorkspace();
-    const server = createServer(async () => { throw new Error("context must stay lazy"); }, ws);
+    const server = createTestServer(async () => { throw new Error("context must stay lazy"); }, ws);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "tool-listing-test", version: "1" });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -34,6 +34,35 @@ test("server lists and enables every tool, with no pal_tools", async () => {
     assert.doesNotMatch(text, /disabled|not enabled|not found/i);
     await client.close();
     fs.rmSync(workspaceDir, { recursive: true, force: true });
+});
+
+test("the inventory helper sees no audithelm_* tools even when the real keychain holds a saved key", async () => {
+    // Simulate a machine where `palsync audithelm login` ran: the real keychain module returns values.
+    const keychain = require("../src/platform/keychain");
+    const saved = { apiKey: "ahk_saved_on_this_machine", user: "u", pass: "p" };
+    const original = keychain.getPassword;
+    keychain.getPassword = (url, field) => (url === "audithelm" ? saved[field] || null : null);
+    try {
+        // Without the helper, the default keychain makes the tools appear: the stub is effective.
+        const raw = createServer(async () => { throw new Error("context must stay lazy"); }, tmpWorkspace(), {
+            env: {}, audithelmOptions: { resolvePassword: () => ({ password: null, source: null }) }
+        });
+        const [ct, st] = InMemoryTransport.createLinkedPair();
+        const rawClient = new Client({ name: "tool-listing-raw", version: "1" });
+        await Promise.all([raw.connect(st), rawClient.connect(ct)]);
+        const rawNames = (await rawClient.listTools()).tools.map(tool => tool.name);
+        assert.ok(rawNames.some(n => n.startsWith("audithelm_")), "the keychain stub did not configure AuditHelm");
+        await rawClient.close();
+
+        const { client, workspaceDir } = await connect();
+        const names = (await client.listTools()).tools.map(tool => tool.name);
+        assert.deepStrictEqual(names.filter(n => n.startsWith("audithelm_")), []);
+        assert.deepStrictEqual(names, TOOLS.map(tool => tool.name).sort());
+        await client.close();
+        fs.rmSync(workspaceDir, { recursive: true, force: true });
+    } finally {
+        keychain.getPassword = original;
+    }
 });
 
 test("regression: the Pi extension is the only prompt gate", () => {

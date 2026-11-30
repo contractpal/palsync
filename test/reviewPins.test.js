@@ -28,10 +28,10 @@ test("1 — pal_dataset_query returns bounded row payload via MCP server content
         datasets: { entry: [{ string: "equipment", Dataset: { name: "equipment", freeform: true, fields: { DatasetField: [{ fieldName: "name", fieldType: "String" }, { fieldName: "status", fieldType: "String" }] } } }] }
     };
     fs.writeFileSync(path.join(dir, "pal.json"), JSON.stringify(palJson));
-    const { createServer } = require("../src/mcp/server");
+    const { createTestServer } = require("./helpers");
     const getCtx = async () => ({ workspaceDir: dir, session: { username: "u", password: "p" }, record: { palGuid: "g1", palName: "p", lastModifiedDate: "0" },
         lifecycle: { onActivity() {}, lockState: { resolved: { id: "internal-1", guid: "g1", profileId: "prof-1" } } } });
-    const server = createServer(getCtx, dir);
+    const server = createTestServer(getCtx, dir);
     const [ct, st] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "pin1", version: "0" });
     await Promise.all([server.connect(st), client.connect(ct)]);

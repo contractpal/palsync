@@ -9,7 +9,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
-const { tmpWorkspace } = require("./helpers");
+const { tmpWorkspace, createTestServer } = require("./helpers");
 
 const exercisePath = require.resolve("../src/core/exercise");
 const screenshotPath = require.resolve("../src/core/screenshot");
@@ -20,13 +20,13 @@ const serverPath = require.resolve("../src/mcp/server");
 // ensureFreshStart skips the drift gate (it only runs when ctx.lifecycle exists), so these
 // calls stay offline and deterministic.
 async function connect(workspaceDir) {
-    const { createServer } = require("../src/mcp/server");
     const ctx = {
         workspaceDir,
         session: null,
         record: { palGuid: "guid-x", palName: "X", lastModifiedDate: "0" }
     };
-    const server = createServer(async () => ctx, workspaceDir);
+    // The helper requires the server module at call time, so a re-stubbed module is used.
+    const server = createTestServer(async () => ctx, workspaceDir);
     const [clientT, serverT] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "tool-error", version: "0" });
     await Promise.all([server.connect(serverT), client.connect(clientT)]);

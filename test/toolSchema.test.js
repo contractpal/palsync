@@ -5,12 +5,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
-const { createServer, SERVER_INSTRUCTIONS } = require("../src/mcp/server");
+const { SERVER_INSTRUCTIONS } = require("../src/mcp/server");
 const { TOOLS } = require("../src/mcp/tools");
 const { serializeToolDefinitions } = require("../src/mcp/toolSchema");
+const { createTestServer } = require("./helpers");
 
 async function advertisedTools() {
-    const server = createServer(async () => { throw new Error("tool schema listing must not resolve context"); }, process.cwd());
+    const server = createTestServer(async () => { throw new Error("tool schema listing must not resolve context"); }, process.cwd());
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "schema-snapshot", version: "1" });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

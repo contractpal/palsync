@@ -162,11 +162,16 @@ function promptHidden(label) {
     });
 }
 
+// Removes one trailing \r?\n only: spaces are kept, because they can be part of a secret.
+function stripNewline(text) {
+    return String(text || "").replace(/\r?\n$/, "");
+}
+
 // File contents without the trailing newline. The error names the flag, never the content.
 function readSecretFile(file, flag) {
     let text;
     try { text = fs.readFileSync(path.resolve(file), "utf8"); } catch (e) { throw new Error(flag + ": cannot read the file (" + (e.code || "error") + ")."); }
-    const value = text.replace(/\r?\n$/, "").trim();
+    const value = stripNewline(text);
     if (!value) throw new Error(flag + ": the file is empty.");
     return value;
 }
@@ -176,7 +181,7 @@ async function login(opts, { keychain, readSecret }) {
     const values = {};
     values.apiKey = opts.apiKeyFile
         ? readSecretFile(opts.apiKeyFile, "--api-key-file")
-        : String((await (readSecret || promptHidden)("AuditHelm API key (ahk_...): ")) || "").trim();
+        : stripNewline(await (readSecret || promptHidden)("AuditHelm API key (ahk_...): "));
     if (!values.apiKey) throw new Error("No API key given.");
     if (!values.apiKey.startsWith("ahk_")) throw new Error("The API key must be an AuditHelm ahk_ workspace key (Settings > Integrations).");
     if (opts.userFile) {

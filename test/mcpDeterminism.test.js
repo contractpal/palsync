@@ -8,12 +8,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
-const { createServer, TOOLS } = require("../src/mcp/server");
+const { TOOLS } = require("../src/mcp/server");
 const { serializeEnvelope } = require("../src/mcp/envelope");
 const { stableStringify } = require("../src/core/stableStringify");
 const { makeRunId, readExerciseOrdinal, takeExerciseOrdinal } = require("../src/core/exercise");
 const { writeContentAddressedArtifact } = require("../src/mcp/workHistory");
-const { tmpWorkspace } = require("./helpers");
+const { tmpWorkspace, createTestServer } = require("./helpers");
 
 // getCtx must stay lazy: offline tools never call it, so the stub throws to prove it.
 function stubGetCtx() {
@@ -22,7 +22,7 @@ function stubGetCtx() {
 
 async function connect(workspaceDir) {
     const ws = workspaceDir || tmpWorkspace();
-    const server = createServer(stubGetCtx(), ws);
+    const server = createTestServer(stubGetCtx(), ws);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "determinism-test", version: "1" });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -120,7 +120,7 @@ test("identical offline executions return identical bytes via callTool", async (
     // pal_validate is needsCtx:false (bare { workspaceDir }, no login/lock) and fully
     // deterministic on a fixed workspace, so two real protocol-path executions must agree.
     const ws = tmpWorkspace({ "pages/demo.html": "<input name=\"demo\">\n" });
-    const server = createServer(stubGetCtx(), ws);
+    const server = createTestServer(stubGetCtx(), ws);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "determinism-test", version: "1" });
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

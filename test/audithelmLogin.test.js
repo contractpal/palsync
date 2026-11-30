@@ -119,6 +119,25 @@ test("login refuses a non-ahk_ key and a lone --user-file without saving anythin
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
+test("login keeps leading, inner, and trailing spaces in secrets and strips only one trailing newline", async () => {
+    const pass = "  pa ss word  ";
+    const user = " site user";
+    const keyWithSpace = API_KEY + " x ";
+    const ws = tmpWorkspace({ "key.txt": keyWithSpace + "\r\n", "user.txt": user + "\n", "pass.txt": pass + "\n\n" });
+    const keychain = fakeKeychain();
+    const r = await cli(["login", "--api-key-file", path.join(ws, "key.txt"), "--user-file", path.join(ws, "user.txt"), "--pass-file", path.join(ws, "pass.txt")], { keychain });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(keychain.store.get("audithelm|apiKey"), keyWithSpace);
+    assert.equal(keychain.store.get("audithelm|user"), user);
+    assert.equal(keychain.store.get("audithelm|pass"), pass + "\n", "only one trailing newline is stripped");
+
+    const prompted = fakeKeychain();
+    const r2 = await cli(["login"], { keychain: prompted, readSecret: async () => keyWithSpace + "\n" });
+    assert.equal(r2.code, 0, r2.stderr);
+    assert.equal(prompted.store.get("audithelm|apiKey"), keyWithSpace);
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
 test("logout removes every saved value", async () => {
     const keychain = fakeKeychain();
     credentials.save({ apiKey: API_KEY, user: USER, pass: PASS, endpoint: "https://x.test/api" }, { keychain });

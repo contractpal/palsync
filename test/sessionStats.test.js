@@ -276,9 +276,9 @@ test("consolidation left exactly one stats surface and added no telemetry file",
 test("a harness can hand pal_stats live counters over MCP request _meta", async () => {
     const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
-    const { createServer } = require("../src/mcp/server");
+    const { createTestServer } = require("./helpers");
     const ws = tmpWorkspace({ ".claude/rules/palsync.md": "doc" });
-    const server = createServer(async () => { throw new Error("stats must never need login or a lock"); },
+    const server = createTestServer(async () => { throw new Error("stats must never need login or a lock"); },
         ws);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "stats-test", version: "1" });

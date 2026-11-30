@@ -6,12 +6,11 @@ const fs = require("node:fs");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
 const { TOOLS } = require("../src/mcp/tools");
-const { createServer } = require("../src/mcp/server");
 const contextInject = require("../src/launcher/contextInject");
 const manifestApi = require("../src/core/contextManifest");
 const palsyncfile = require("../src/core/palsyncfile");
 const { routeItems } = require("../src/core/piHelpers");
-const { tmpWorkspace } = require("./helpers");
+const { tmpWorkspace, createTestServer } = require("./helpers");
 
 function expectedLegacyContext(sections, { section, query } = {}) {
     let ids = section ? [section] : query ? routeItems(query, sections) : [];
@@ -103,7 +102,7 @@ test("pal_impact target mode is local-only and returns compact impact JSON witho
 test("pal_impact target mode bypasses getCtx at the MCP routing layer", async () => {
     const ws = tmpWorkspace({ "pages/home.html": "<main/>" });
     let contextCalls = 0;
-    const server = createServer(async () => {
+    const server = createTestServer(async () => {
         contextCalls++;
         throw new Error("impact mode must not resolve login context");
     }, ws);

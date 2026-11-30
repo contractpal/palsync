@@ -24,4 +24,27 @@ function parseEnvelope(text) {
     return { envelope: JSON.parse(lines.join("\n")), trailer };
 }
 
-module.exports = { tmpWorkspace, parseEnvelope };
+// A keychain with nothing saved, and no palsync login password: createServer then never reads the
+// real OS keychain, so a machine where `palsync audithelm login` ran still sees no audithelm_* tools.
+function emptyKeychain() {
+    return {
+        setCredential() { throw new Error("test keychain is read-only"); },
+        getPassword() { return null; },
+        deleteCredential() {}
+    };
+}
+
+function noAudithelmOptions() {
+    return { keychain: emptyKeychain(), resolvePassword: () => ({ password: null, source: null }) };
+}
+
+// createServer isolated from the real keychain and from AUDITHELM_* env vars. Use it in every test
+// that builds the MCP server and does not test AuditHelm itself.
+function createTestServer(getCtx, workspaceDir, options = {}) {
+    const { createServer } = require("../src/mcp/server");
+    const env = Object.assign({}, process.env);
+    for (const key of Object.keys(env)) if (key.startsWith("AUDITHELM_")) delete env[key];
+    return createServer(getCtx, workspaceDir, Object.assign({ env, audithelmOptions: noAudithelmOptions() }, options));
+}
+
+module.exports = { tmpWorkspace, parseEnvelope, emptyKeychain, noAudithelmOptions, createTestServer };

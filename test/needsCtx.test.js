@@ -9,10 +9,9 @@ const assert = require("node:assert");
 const fs = require("fs");
 const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
-const { createServer } = require("../src/mcp/server");
 // A fresh empty workspace — pal_validate lints it offline (missing pal.json / files degrade to a
 // clean result), so the call succeeds without ever needing a session.
-const { tmpWorkspace, parseEnvelope } = require("./helpers");
+const { tmpWorkspace, parseEnvelope, createTestServer } = require("./helpers");
 
 // Wire a client to a server built around a getCtx spy. The spy records every call and, if it ever
 // runs, hands back a deliberately inert ctx (no real session) — so a ctx-requiring tool gets past
@@ -23,7 +22,7 @@ async function connect(workspaceDir) {
         calls.getCtx++;
         return { workspaceDir, session: null, record: { palGuid: "guid-x", palName: "X", lastModifiedDate: "0" } };
     };
-    const server = createServer(getCtx, workspaceDir);
+    const server = createTestServer(getCtx, workspaceDir);
     const [clientT, serverT] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "test", version: "0" });
     await Promise.all([server.connect(serverT), client.connect(clientT)]);
@@ -82,8 +81,7 @@ test("dataset query is lockless-but-authenticated: fresh call does not acquire P
         else calls.lock++;
         return { workspaceDir: dir, session: { username: "u" }, record: { palGuid: "g", palName: "p", lastModifiedDate: "0" }, lifecycle: { onActivity() {} } };
     };
-    const { createServer: createServer2 } = require("../src/mcp/server");
-    const server = createServer2(getCtx, dir);
+    const server = createTestServer(getCtx, dir);
     const [ct, st] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "dataset-lock", version: "0" });
     await Promise.all([server.connect(st), client.connect(ct)]);

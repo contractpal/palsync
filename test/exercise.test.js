@@ -1490,8 +1490,8 @@ test("one passing MCP pal_exercise records one evidence row without usage succes
     const priorServer = require.cache[serverPath];
     delete require.cache[serverPath];
     try {
-        const { createServer } = require("../src/mcp/server");
-        const server = createServer(async () => ({
+        const { createTestServer } = require("./helpers");
+        const server = createTestServer(async () => ({
             session: {}, workspaceDir: ws,
             record: { palGuid: "PAL-1", palName: "Demo", lastModifiedDate: "M1" }
         }), ws);
