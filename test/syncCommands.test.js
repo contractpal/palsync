@@ -397,3 +397,44 @@ test("hooks requires check or repair and is registered in USAGE and SUBCOMMANDS"
     assert.match(errs.join("\n"), /--dir requires a value/);
 });
 
+
+test("status --json prints only one JSON object (no banner) with the structured fields", async () => {
+    const syncPath = require.resolve("../src/cli/syncCommands");
+    const ctxPath = require.resolve("../src/mcp/context");
+    const oldCtx = require.cache[ctxPath];
+    const oldSync = require.cache[syncPath];
+    const { TOOLS } = require("../src/mcp/tools");
+    const statusTool = TOOLS.find(t => t.name === "pal_status");
+    const oldRun = statusTool.run;
+    const oldContextStatus = contextInject.contextStatus;
+    const record = { palName: "Demo", palGuid: "g-1", cloudUrl: "https://example.test" };
+    require.cache[ctxPath] = { id: ctxPath, filename: ctxPath, loaded: true, exports: {
+        buildContext: async () => ({ record, workspaceDir: "/ws" })
+    } };
+    statusTool.run = async () => ({ message: "human text", serverNewer: true, canVerify: true,
+        storedMarker: "1", liveMarker: "2",
+        localChanges: { known: true, dirty: false, changed: [], added: [], deleted: [] }, lock: { locked: false } });
+    contextInject.contextStatus = async () => ({ present: true, stale: false });
+    delete require.cache[syncPath];
+    const originalLog = console.log;
+    const output = [];
+    console.log = (...args) => output.push(args.join(" "));
+    try {
+        const syncCommands = require("../src/cli/syncCommands");
+        assert.equal(await syncCommands.run("status", ["--json", "--dir", "/ws"]), 0);
+        const parsed = JSON.parse(output.join("\n"));
+        assert.deepEqual(parsed.pal, { name: "Demo", guid: "g-1", cloudUrl: "https://example.test" });
+        assert.equal(parsed.serverNewer, true);
+        assert.equal(parsed.liveMarker, "2");
+        assert.deepEqual(parsed.lock, { locked: false });
+        assert.deepEqual(parsed.context, { present: true, stale: false });
+        assert.equal(parsed.message, undefined);
+    } finally {
+        console.log = originalLog;
+        statusTool.run = oldRun;
+        contextInject.contextStatus = oldContextStatus;
+        delete require.cache[syncPath];
+        if (oldCtx) require.cache[ctxPath] = oldCtx; else delete require.cache[ctxPath];
+        if (oldSync) require.cache[syncPath] = oldSync;
+    }
+});

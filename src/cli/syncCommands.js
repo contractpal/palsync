@@ -37,7 +37,7 @@ const USAGE = [
     "  palsync push   [--force] [--skip-validation] [--keep-lock] [--dir <ws>]   Push local changes (no MCP server needed)",
     "  palsync pull   [--force] [--dir <workspace>]                 Pull/sync from the server",
     "  palsync merge  [--keep-lock] [--dir <workspace>]            3-way merge local + server changes (keeps both where they don't collide)",
-    "  palsync status [--dir <workspace>]                           Server drift, local changes, lock holder",
+    "  palsync status [--json] [--dir <workspace>]                  Server drift, local changes, lock holder (--json: one JSON object on stdout)",
     "  palsync test   [--workflow console|console-system|web|transaction] [--workflow-name <name>] [--preview] [--keep-lock] [--dir <ws>]",
     "  palsync fetch <page> [--expect <str> ...] [--selector <css>] [--max-chars <n>]  Fetch ONE served page (verify a route renders)",
     "                                                               Server-validate a workflow (preview opens only with --preview)",
@@ -93,7 +93,7 @@ const USAGE = [
 ].join("\n");
 
 function parseFlags(argv) {
-    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined };
+    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined, json: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === "--force" || a === "-f") flags.force = true;
@@ -104,6 +104,7 @@ function parseFlags(argv) {
         else if (a === "--no-open") flags.open = false;
         else if (a === "--skip-validation") flags.skipValidation = true;
         else if (a === "--recreate") flags.recreate = true;
+        else if (a === "--json") flags.json = true;
         else if (a === "--help" || a === "-h") flags.help = true;
         else if (a === "--workflow") { flags.workflow = argv[++i]; if (!flags.workflow) throw new Error("--workflow requires a value"); }
         else if (a.startsWith("--workflow=")) flags.workflow = a.slice("--workflow=".length);
@@ -332,10 +333,21 @@ async function run(cmd, argv, opts) {
     }
 
     const ctx = await buildCliContext(dir);
-    console.log("palsync " + cmd + " — " + ctx.record.palName + " @ " + ctx.record.cloudUrl + "\n");
+    // --json keeps stdout machine-readable: no banner, only the JSON object.
+    if (!(cmd === "status" && flags.json)) console.log("palsync " + cmd + " — " + ctx.record.palName + " @ " + ctx.record.cloudUrl + "\n");
 
     if (cmd === "status") {
         const res = await toolByName("pal_status").run(ctx, {});
+        if (flags.json) {
+            const { message, ...fields } = res;
+            const cs = await contextInject.contextStatus(dir);
+            console.log(JSON.stringify({
+                pal: { name: ctx.record.palName, guid: ctx.record.palGuid, cloudUrl: ctx.record.cloudUrl },
+                ...fields,
+                context: cs
+            }, null, 2));
+            return 0;
+        }
         console.log(res.message);
         const cs = await contextInject.contextStatus(dir);
         if (cs.stale) {

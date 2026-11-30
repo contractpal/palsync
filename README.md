@@ -151,6 +151,7 @@ palsync push            # validate, then push; releases the lock (--keep-lock to
 palsync pull            # sync from server (refuses to overwrite un-pushed edits; --force overrides)
 palsync merge           # 3-way merge local + server changes
 palsync status          # server drift + un-pushed changes + lock holder
+palsync status --json   # same, as one JSON object for scripts
 palsync test            # server-side workflow validation (--preview for human review)
 palsync preview         # render the pal (web: prints HTML; console: interactive terminal)
 palsync open            # open the rendered pal in a real browser
