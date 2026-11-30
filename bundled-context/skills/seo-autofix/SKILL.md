@@ -34,10 +34,13 @@ Follow `../shared/references/seo-rules.md` and `../shared/references/seo-autofix
    the source pal; a human deploys it. For each fixed finding:
    `audithelm_update_finding {findingId, status: "In progress", note: "palsync autofix: <change>"}`.
 5. **Lighthouse loop.** After the AUTO push, run `palsync seo audit --json` (or `pal_seo_audit`).
-   It runs Lighthouse on the test instance for every page with status 200. `lighthouse.lowest` is
-   the lowest score (0-100) per category. `lighthouse.pages[<page>]` has the category scores, the
-   `failed` count, and the `report` path, or `skipped` and `reason`. Each failed audit is a
-   `diagnostics` row with `rule: "lighthouse:<audit-id>"` (max 8 per page). The full reports are
+   It runs Lighthouse on the test instance for every page with status 200. The fields are under
+   `envelope` in the `--json` output. `envelope.lighthouse.lowest` is the lowest score (0-100) per
+   category. `envelope.lighthouse.pages[<page>]` has the category scores, the `failed` count, and
+   the `report` path, or `skipped` and `reason`. Each failed audit is an `envelope.diagnostics` row
+   with `code: "lighthouse:<audit-id>"` (max 8 per page). When Lighthouse is disabled or skipped
+   for the whole run, `envelope.lighthouse` is `{ skipped: true, reason }`: report the reason and
+   make no Lighthouse fixes. The full reports are
    in `.palsync/lighthouse/`: when you need more detail, or a page has more than 8 failed audits,
    read the `audits` in its `.report.json` with score < 0.9. Lighthouse is advisory:
    it never blocks a push. The target is every

@@ -148,10 +148,12 @@ test("seo-autofix loops Lighthouse to >= 95 with a 3-round cap and early stop", 
 
 test("seo-autofix names the real pal_seo_audit Lighthouse envelope fields", () => {
     const text = skillText("seo-autofix");
-    for (const needle of ["lighthouse.lowest", "lighthouse.pages", "rule: \"lighthouse:", "diagnostics", "8 per page", ".report.json", "audits"]) {
+    for (const needle of ["envelope.lighthouse.lowest", "envelope.lighthouse.pages", "envelope.diagnostics", "code: \"lighthouse:",
+        "{ skipped: true, reason }", "8 per page", ".report.json", "audits"]) {
         assert.ok(text.includes(needle), "seo-autofix must name " + needle);
     }
-    for (const stale of ["lighthouseSummary", "lighthouse.scores", "lighthouse.failed", "lighthouse.skipped"]) {
+    // normalizeFinding (src/mcp/envelope.js) maps `rule` to `code`; the envelope has no `rule` key.
+    for (const stale of ["lighthouseSummary", "lighthouse.scores", "lighthouse.failed", "lighthouse.skipped", "rule: \"lighthouse:"]) {
         assert.ok(!text.includes(stale), "seo-autofix must not name " + stale);
     }
 });
