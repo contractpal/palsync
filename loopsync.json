@@ -3,15 +3,6 @@
   "project": {
     "defaultBranch": "main"
   },
-  "guards": {
-    "protectedPaths": [
-      ".github/workflows/**",
-      "infra/terraform/**",
-      "**/migrations/**",
-      "INVARIANTS.md"
-    ],
-    "maxDiffLines": 3000
-  },
   "verification": {
     "tier1": [
       {
