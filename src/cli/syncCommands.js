@@ -344,7 +344,8 @@ async function run(cmd, argv, opts) {
             console.log(JSON.stringify({
                 pal: { name: ctx.record.palName, guid: ctx.record.palGuid, cloudUrl: ctx.record.cloudUrl },
                 ...fields,
-                context: cs
+                context: cs,
+                generatedAt: new Date().toISOString()
             }, null, 2));
             return 0;
         }

@@ -421,8 +421,14 @@ test("status --json prints only one JSON object (no banner) with the structured 
     console.log = (...args) => output.push(args.join(" "));
     try {
         const syncCommands = require("../src/cli/syncCommands");
+        const before = Date.now();
         assert.equal(await syncCommands.run("status", ["--json", "--dir", "/ws"]), 0);
+        const after = Date.now();
         const parsed = JSON.parse(output.join("\n"));
+        assert.equal(typeof parsed.generatedAt, "string");
+        assert.equal(new Date(parsed.generatedAt).toISOString(), parsed.generatedAt);
+        const generatedMs = Date.parse(parsed.generatedAt);
+        assert.ok(generatedMs >= before && generatedMs <= after);
         assert.deepEqual(parsed.pal, { name: "Demo", guid: "g-1", cloudUrl: "https://example.test" });
         assert.equal(parsed.serverNewer, true);
         assert.equal(parsed.liveMarker, "2");
