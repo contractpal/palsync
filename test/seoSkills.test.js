@@ -133,8 +133,8 @@ test("seo-autofix loops Lighthouse to >= 95 with a 3-round cap and early stop", 
     const text = skillText("seo-autofix");
     const step = text.slice(text.indexOf("**Lighthouse loop.**"), text.indexOf("**HUMAN.**"));
     assert.match(step, /every\s+category\s+on\s+every\s+page\s+>= 95/, "target: every category on every page >= 95");
-    for (const needle of ["palsync seo audit", ">= 95", "3 rounds", "no score improved", "lighthouse.scores", "lighthouse.failed", "lighthouseSummary.lowest",
-        ".palsync/lighthouse/", "lighthouse.skipped", "never blocks", "HUMAN"]) {
+    for (const needle of ["palsync seo audit", ">= 95", "3 rounds", "no score improved", "lighthouse.lowest", "lighthouse.pages",
+        ".palsync/lighthouse/", "skipped", "reason", "never blocks", "HUMAN"]) {
         assert.ok(step.includes(needle), "Lighthouse loop must cover " + needle);
     }
     assert.match(text, /final Lighthouse scores/, "report lists final scores");
@@ -144,6 +144,16 @@ test("seo-autofix loops Lighthouse to >= 95 with a 3-round cap and early stop", 
     assert.match(auto, /Technical Lighthouse fixes/, "AUTO class for technical Lighthouse fixes");
     assert.match(auto, /do not change\s+claims/);
     assert.match(auto, /changes a claim is HUMAN/);
+});
+
+test("seo-autofix names the real pal_seo_audit Lighthouse envelope fields", () => {
+    const text = skillText("seo-autofix");
+    for (const needle of ["lighthouse.lowest", "lighthouse.pages", "rule: \"lighthouse:", "diagnostics", "8 per page", ".report.json", "audits"]) {
+        assert.ok(text.includes(needle), "seo-autofix must name " + needle);
+    }
+    for (const stale of ["lighthouseSummary", "lighthouse.scores", "lighthouse.failed", "lighthouse.skipped"]) {
+        assert.ok(!text.includes(stale), "seo-autofix must not name " + stale);
+    }
 });
 
 test("seo-autofix-classes defines the AUTO allow-list; unsure or claim-changing is HUMAN", () => {

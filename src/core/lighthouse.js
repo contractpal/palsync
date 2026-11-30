@@ -121,6 +121,10 @@ function lastLine(text) {
 function redactReports(lhr, cookieHeader, jsonPath, htmlPath) {
     if (lhr && lhr.configSettings && typeof lhr.configSettings === "object") delete lhr.configSettings.extraHeaders;
     fs.writeFileSync(jsonPath, JSON.stringify(lhr));
+    redactHtml(cookieHeader, htmlPath);
+}
+
+function redactHtml(cookieHeader, htmlPath) {
     if (!cookieHeader || !fs.existsSync(htmlPath)) return;
     let html = fs.readFileSync(htmlPath, "utf8");
     const forms = [cookieHeader, JSON.stringify(cookieHeader).slice(1, -1)];
@@ -148,7 +152,15 @@ async function runLighthouse(url, { cookieHeader = "", workspaceDir, name = "pag
             const why = lastLine(r && r.stderr) || lastLine(r && r.stdout) || "no report written";
             return { skipped: true, reason: "Lighthouse failed (exit " + (r ? r.code : "?") + "): " + why };
         }
-        const lhr = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+        let lhr;
+        try { lhr = JSON.parse(fs.readFileSync(jsonPath, "utf8")); }
+        catch (e) {
+            // The saved reports can hold the cookie: drop the JSON and scrub (or drop) the HTML.
+            try { fs.unlinkSync(jsonPath); } catch (e2) { /* already gone */ }
+            try { redactHtml(cookieHeader, htmlPath); }
+            catch (e2) { try { fs.unlinkSync(htmlPath); } catch (e3) { /* already gone */ } }
+            return { skipped: true, reason: "Lighthouse report unreadable: " + (e && e.message ? e.message : String(e)) };
+        }
         redactReports(lhr, cookieHeader, jsonPath, htmlPath);
         const parsed = parseLhr(lhr);
         const rel = p => path.relative(workspaceDir || process.cwd(), p);

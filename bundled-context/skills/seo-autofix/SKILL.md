@@ -34,14 +34,17 @@ Follow `../shared/references/seo-rules.md` and `../shared/references/seo-autofix
    the source pal; a human deploys it. For each fixed finding:
    `audithelm_update_finding {findingId, status: "In progress", note: "palsync autofix: <change>"}`.
 5. **Lighthouse loop.** After the AUTO push, run `palsync seo audit --json` (or `pal_seo_audit`).
-   It runs Lighthouse on the test instance for every page with status 200: each page has
-   `lighthouse.scores` (0-100 per category) and `lighthouse.failed` (id, title, displayValue,
-   savings, items); `lighthouseSummary.lowest` is the lowest score per category. Full reports are in
-   `.palsync/lighthouse/`. Lighthouse is advisory: it never blocks a push. The target is every
+   It runs Lighthouse on the test instance for every page with status 200. `lighthouse.lowest` is
+   the lowest score (0-100) per category. `lighthouse.pages[<page>]` has the category scores, the
+   `failed` count, and the `report` path, or `skipped` and `reason`. Each failed audit is a
+   `diagnostics` row with `rule: "lighthouse:<audit-id>"` (max 8 per page). The full reports are
+   in `.palsync/lighthouse/`: when you need more detail, or a page has more than 8 failed audits,
+   read the `audits` in its `.report.json` with score < 0.9. Lighthouse is advisory:
+   it never blocks a push. The target is every
    category on every page >= 95. For each failed audit, classify it with `seo-autofix-classes.md`:
    apply the AUTO technical fixes, run the step 4 checks, push, and run the audit again. Stop after
    3 rounds, when every score is >= 95, or when no score improved in a round. A page with
-   `lighthouse.skipped` gets no fixes; report its `reason`. Failed audits that need a claim or
+   `skipped` in `lighthouse.pages` gets no fixes; report its `reason`. Failed audits that need a claim or
    content change are HUMAN: add them to step 6.
 6. **HUMAN.** Write one recommendation per item with the 4 rubric fields, and the
    `FILE / ISSUE / PROPOSED DIFF / WHY` block when a diff applies. Do not apply them. Ask the user

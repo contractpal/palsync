@@ -112,6 +112,26 @@ test("runLighthouse redacts a JSON-escaped cookie value from the HTML report", a
     }
 });
 
+test("runLighthouse leaves no cookie in saved reports when the JSON report is unparsable", async () => {
+    const ws = tmpWs();
+    const cookie = "sid=secret\"v";
+    const runner = async (cmd, args) => {
+        const out = args.find(a => a.startsWith("--output-path=")).slice("--output-path=".length);
+        const base = out.slice(0, out.length - path.extname(out).length);
+        fs.writeFileSync(base + ".report.json", "{not json " + cookie);
+        fs.writeFileSync(base + ".report.html", "<html>" + cookie + " " + JSON.stringify(cookie) + "</html>");
+        return { code: 0, stdout: "", stderr: "" };
+    };
+    const r = await runLighthouse("https://x.test/", { cookieHeader: cookie, workspaceDir: ws, name: "index.html", runner });
+    assert.equal(r.skipped, true);
+    assert.match(r.reason, /unreadable/);
+    const dir = path.join(ws, ".palsync", "lighthouse");
+    for (const f of fs.readdirSync(dir)) {
+        const text = fs.readFileSync(path.join(dir, f), "utf8");
+        assert.ok(!text.includes(cookie) && !text.includes(JSON.stringify(cookie).slice(1, -1)), "cookie kept in " + f);
+    }
+});
+
 test("runLighthouse removes stale JSON and HTML reports before a run", async () => {
     const ws = tmpWs();
     const dir = path.join(ws, ".palsync", "lighthouse");
