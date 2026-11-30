@@ -13,7 +13,10 @@ const USER = "user";
 const PASS = "pass";
 const API_KEY = "ahk_test";
 const ENV = { AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS, AUDITHELM_API_KEY: API_KEY };
-const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A04558C02D-70263D70";
+const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A2241C6B27-7F29B6DB";
+// An empty keychain, so the env-only tests never read the real OS keychain.
+const NO_KEYCHAIN = { getPassword: () => null };
+const ENV_ONLY = { keychain: NO_KEYCHAIN, resolvePassword: () => ({ password: null, source: null }) };
 
 // Fake fetch: route by the action in the JSON body. A route is {body} for a JSON response or
 // {status, text} for a raw one. Every call is recorded for inspection.
@@ -77,7 +80,7 @@ test("call: a missing credential throws not_configured before any fetch and neve
         { AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }
     ];
     for (const env of envs) {
-        const client = createClient({ config: audithelmConfig(env), fetchImpl });
+        const client = createClient({ config: audithelmConfig(env, ENV_ONLY), fetchImpl });
         await assert.rejects(client.clients(), err => {
             assert.equal(err.code, "not_configured");
             assert.ok(!err.message.includes(API_KEY), "the API key leaked into the message");
@@ -380,8 +383,8 @@ test("crawlPages and dataForSeo send the getCrawlPages and getDataForSeo actions
 // ---------------------------------------------------------------- MCP tools
 
 test("audithelmTools: none without the three env vars, seven when all three are set", () => {
-    assert.deepEqual(audithelmTools({}), []);
-    assert.deepEqual(audithelmTools({ AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }), []);
+    assert.deepEqual(audithelmTools({}, ENV_ONLY), []);
+    assert.deepEqual(audithelmTools({ AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }, ENV_ONLY), []);
 
     const names = audithelmTools(ENV).map(t => t.name).sort();
     assert.deepEqual(names, [
@@ -435,7 +438,7 @@ test("MCP server: audithelm_* tools are listed only when AuditHelm is configured
     const fs = require("fs");
     async function listed(env) {
         const ws = tmpWorkspace();
-        const server = createServer(async () => { throw new Error("context must stay lazy"); }, ws, { env });
+        const server = createServer(async () => { throw new Error("context must stay lazy"); }, ws, { env, audithelmOptions: ENV_ONLY });
         const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
         const client = new Client({ name: "audithelm-listing-test", version: "1" });
         await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);

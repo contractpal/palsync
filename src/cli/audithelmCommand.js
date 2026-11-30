@@ -1,26 +1,42 @@
 "use strict";
 // `palsync audithelm <subcommand>`: the CLI face of src/core/audithelm.js (same operations as the
-// audithelm_* MCP tools). Offline from the pal: no .palsync.json, login, or lock is needed.
-const { createClient, audithelmConfig } = require("../core/audithelm");
+// audithelm_* MCP tools). Offline from the pal: no pal login or lock is needed. login/logout keep
+// the AuditHelm secrets in the OS keychain; link/status work on the workspace (--dir or cwd).
+// Secrets are read only from files or a hidden prompt, never from argv, and are never printed.
+const fs = require("fs");
+const path = require("path");
+const { createClient, audithelmConfig, resolveClientId } = require("../core/audithelm");
+const credentials = require("../core/audithelmCredentials");
 
 const USAGE = [
     "Usage:",
+    "  palsync audithelm login [--api-key-file <path>] [--user-file <path> --pass-file <path>] [--endpoint <url>]",
+    "  palsync audithelm logout",
+    "  palsync audithelm link [clientId] [--domain <host>] [--dir <ws>]",
+    "  palsync audithelm status [--json] [--dir <ws>]",
     "  palsync audithelm clients [--json]",
-    "  palsync audithelm triage <clientId> [--all] [--json]",
-    "  palsync audithelm striking-distance <clientId> [--min-impressions 100] [--min-pos 8] [--max-pos 20] [--json]",
-    "  palsync audithelm crawl-pages <clientId> [--json]",
-    "  palsync audithelm dataforseo <clientId> [--json]",
+    "  palsync audithelm triage [clientId] [--all] [--json]",
+    "  palsync audithelm striking-distance [clientId] [--min-impressions 100] [--min-pos 8] [--max-pos 20] [--json]",
+    "  palsync audithelm crawl-pages [clientId] [--json]",
+    "  palsync audithelm dataforseo [clientId] [--json]",
     "  palsync audithelm update-finding <findingId> [--status <s>] [--assignee <profileId>] [--note <text>] [--dismiss-reason <text>] [--json]",
-    "  palsync audithelm recheck <clientId> [--json]",
+    "  palsync audithelm recheck [clientId] [--json]",
     "",
+    "clientId defaults to the client linked to the workspace (--dir or cwd) by `palsync audithelm link`.",
+    "login without --api-key-file asks for the ahk_ key with a hidden prompt. Saved values live in the OS keychain.",
+    "Config order: env vars, then the saved login, then (user/pass only) the workspace's palsync CloudPiston login.",
     "Environment: AUDITHELM_CP_USER, AUDITHELM_CP_PASS (web service Basic Auth), AUDITHELM_API_KEY (ahk_ workspace key),",
     "             AUDITHELM_ENDPOINT (optional; defaults to the AuditHelm production endpoint)."
 ].join("\n");
 
 const VALUE_FLAGS = {
     "--min-impressions": "minImpressions", "--min-pos": "minPos", "--max-pos": "maxPos",
-    "--status": "status", "--assignee": "assignee", "--note": "note", "--dismiss-reason": "dismissReason"
+    "--status": "status", "--assignee": "assignee", "--note": "note", "--dismiss-reason": "dismissReason",
+    "--dir": "dir", "--domain": "domain", "--endpoint": "endpoint",
+    "--api-key-file": "apiKeyFile", "--user-file": "userFile", "--pass-file": "passFile"
 };
+const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "recheck"];
+const LOCAL_SUBS = ["login", "logout", "link", "status"];
 
 function parse(argv) {
     const out = { positional: [], json: false, all: false, help: false };
@@ -103,20 +119,175 @@ const HUMAN = {
     }
 };
 
-async function run(argv, { env = process.env, fetchImpl } = {}) {
+// Reads a secret with no echo. On a TTY: raw mode, prompt on stderr. Piped stdin: the first line.
+function promptHidden(label) {
+    return new Promise((resolve, reject) => {
+        const stdin = process.stdin;
+        if (!stdin.isTTY) {
+            let data = "";
+            stdin.setEncoding("utf8");
+            stdin.on("data", chunk => { data += chunk; });
+            stdin.on("end", () => resolve(data.split(/\r?\n/)[0]));
+            stdin.on("error", reject);
+            return;
+        }
+        process.stderr.write(label);
+        let value = "";
+        stdin.setRawMode(true);
+        stdin.resume();
+        stdin.setEncoding("utf8");
+        const onData = chunk => {
+            for (const ch of chunk) {
+                if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+                    stdin.setRawMode(false);
+                    stdin.pause();
+                    stdin.removeListener("data", onData);
+                    process.stderr.write("\n");
+                    resolve(value);
+                    return;
+                }
+                if (ch === "\u0003") {
+                    stdin.setRawMode(false);
+                    stdin.pause();
+                    stdin.removeListener("data", onData);
+                    process.stderr.write("\n");
+                    reject(new Error("Cancelled."));
+                    return;
+                }
+                if (ch === "\u007f" || ch === "\b") value = value.slice(0, -1);
+                else value += ch;
+            }
+        };
+        stdin.on("data", onData);
+    });
+}
+
+// File contents without the trailing newline. The error names the flag, never the content.
+function readSecretFile(file, flag) {
+    let text;
+    try { text = fs.readFileSync(path.resolve(file), "utf8"); } catch (e) { throw new Error(flag + ": cannot read the file (" + (e.code || "error") + ")."); }
+    const value = text.replace(/\r?\n$/, "").trim();
+    if (!value) throw new Error(flag + ": the file is empty.");
+    return value;
+}
+
+async function login(opts, { keychain, readSecret }) {
+    if (!!opts.userFile !== !!opts.passFile) throw new Error("Give --user-file and --pass-file together.");
+    const values = {};
+    values.apiKey = opts.apiKeyFile
+        ? readSecretFile(opts.apiKeyFile, "--api-key-file")
+        : String((await (readSecret || promptHidden)("AuditHelm API key (ahk_...): ")) || "").trim();
+    if (!values.apiKey) throw new Error("No API key given.");
+    if (!values.apiKey.startsWith("ahk_")) throw new Error("The API key must be an AuditHelm ahk_ workspace key (Settings > Integrations).");
+    if (opts.userFile) {
+        values.user = readSecretFile(opts.userFile, "--user-file");
+        values.pass = readSecretFile(opts.passFile, "--pass-file");
+    }
+    if (opts.endpoint) {
+        if (!/^https?:\/\//i.test(opts.endpoint)) throw new Error("--endpoint must be an http(s) URL.");
+        values.endpoint = opts.endpoint;
+    }
+    const saved = credentials.save(values, { keychain });
+    line("Saved AuditHelm " + saved.join(", ") + " in the OS keychain.");
+    if (!values.user) line("No web service user/pass saved: AuditHelm uses AUDITHELM_CP_USER/AUDITHELM_CP_PASS or the workspace's palsync login.");
+    return 0;
+}
+
+function logout({ keychain }) {
+    const removed = credentials.clear({ keychain });
+    line("Removed saved AuditHelm " + removed.join(", ") + " from the OS keychain.");
+    return 0;
+}
+
+async function link(opts, workspaceDir, client) {
+    const given = opts.positional[0];
+    if (given != null) {
+        if (!/^[1-9][0-9]*$/.test(given)) throw new Error("clientId must be a positive integer.");
+        const host = opts.domain ? credentials.normalizeHost(opts.domain) : null;
+        credentials.writeLink(workspaceDir, { clientId: given, host });
+        return { ok: true, clientId: Number(given), host, file: credentials.linkPath(workspaceDir) };
+    }
+    if (!opts.domain) throw new Error("link needs a clientId or --domain <host>.");
+    const want = credentials.normalizeHost(opts.domain);
+    const all = (await client.clients()).clients || [];
+    const matches = all.filter(c => credentials.normalizeHost(c.host) === want);
+    if (matches.length !== 1) {
+        return { ok: false, error: matches.length ? "ambiguous" : "no_match", domain: want, candidates: matches.length ? matches : all };
+    }
+    const host = matches[0].host || want;
+    credentials.writeLink(workspaceDir, { clientId: matches[0].clientId, host });
+    return { ok: true, clientId: Number(matches[0].clientId), host, name: matches[0].name, file: credentials.linkPath(workspaceDir) };
+}
+
+function status(config, workspaceDir) {
+    const linked = credentials.readLink(workspaceDir);
+    const out = {
+        ok: true,
+        configured: config.missing.length === 0,
+        endpoint: config.endpoint,
+        sources: Object.assign({}, config.sources),
+        missing: config.missing,
+        linkedClientId: linked ? linked.clientId : null,
+        linkedHost: linked ? linked.host : null,
+        workspaceDir
+    };
+    if (config.keychainError) out.keychain = "unavailable";
+    return out;
+}
+
+async function runLocal(sub, opts, { env, fetchImpl, keychain, resolvePassword, readSecret, workspaceDir }) {
+    if (sub === "login") return login(opts, { keychain, readSecret });
+    if (sub === "logout") return logout({ keychain });
+    const config = audithelmConfig(env, { workspaceDir, keychain, resolvePassword });
+    if (sub === "status") {
+        const s = status(config, workspaceDir);
+        if (opts.json) { line(JSON.stringify(s, null, 2)); return 0; }
+        line("AuditHelm " + (s.configured ? "configured" : "not configured (missing " + s.missing.join(", ") + ")"));
+        line("  endpoint: " + s.endpoint + " (" + s.sources.endpoint + ")");
+        for (const key of ["apiKey", "user", "pass"]) line("  " + key + ": " + s.sources[key]);
+        if (s.keychain) line("  keychain: unavailable");
+        line("  linked client: " + (s.linkedClientId ? s.linkedClientId + (s.linkedHost ? " (" + s.linkedHost + ")" : "") : "none (palsync audithelm link)"));
+        return 0;
+    }
+    const client = createClient(Object.assign({ config }, fetchImpl ? { fetchImpl } : {}));
+    const r = await link(opts, workspaceDir, client);
+    if (opts.json) line(JSON.stringify(r, null, 2));
+    else if (r.ok) line("Linked AuditHelm client " + r.clientId + (r.host ? " (" + r.host + ")" : "") + " in " + r.file);
+    else {
+        process.stderr.write((r.error === "ambiguous" ? "Several AuditHelm clients match " : "No AuditHelm client matches ") + r.domain + ". Candidates:\n");
+        for (const c of r.candidates) process.stderr.write("  " + c.clientId + "  " + c.name + "  " + c.host + "\n");
+        process.stderr.write("Link one with: palsync audithelm link <clientId>\n");
+    }
+    return r.ok ? 0 : 1;
+}
+
+async function run(argv, { env = process.env, fetchImpl, keychain, resolvePassword, readSecret, cwd } = {}) {
     let opts;
     try { opts = parse(argv); } catch (e) { process.stderr.write(e.message + "\n\n" + USAGE + "\n"); return 2; }
     const sub = (opts.positional.shift() || "").replace(/_/g, "-");
-    if (opts.help || !sub || !HUMAN[sub]) {
-        if (sub && !HUMAN[sub]) process.stderr.write("Unknown audithelm subcommand: " + sub + "\n\n");
+    const known = !!HUMAN[sub] || LOCAL_SUBS.includes(sub);
+    if (opts.help || !sub || !known) {
+        if (sub && !known) process.stderr.write("Unknown audithelm subcommand: " + sub + "\n\n");
         process.stdout.write(USAGE + "\n");
         return opts.help ? 0 : 2;
     }
-    const id = opts.positional[0];
-    if (sub !== "clients" && !id) { process.stderr.write(sub + " needs an id.\n\n" + USAGE + "\n"); return 2; }
-    const client = createClient(Object.assign({ config: audithelmConfig(env) }, fetchImpl ? { fetchImpl } : {}));
+    const workspaceDir = path.resolve(opts.dir || cwd || process.cwd());
+    if (LOCAL_SUBS.includes(sub)) {
+        try {
+            return await runLocal(sub, opts, { env, fetchImpl, keychain, resolvePassword, readSecret, workspaceDir });
+        } catch (e) {
+            const message = e && e.message ? e.message : String(e);
+            if (opts.json) line(JSON.stringify({ ok: false, error: (e && e.code) || "error", message }));
+            else process.stderr.write("audithelm " + sub + ": " + message + "\n");
+            return e && e.code === "invalid_input" ? 2 : 1;
+        }
+    }
+    let id = opts.positional[0];
+    if (sub === "update-finding" && !id) { process.stderr.write(sub + " needs an id.\n\n" + USAGE + "\n"); return 2; }
+    const client = createClient(Object.assign({ config: audithelmConfig(env, { workspaceDir, keychain, resolvePassword }) }, fetchImpl ? { fetchImpl } : {}));
     let result;
     try {
+        if (CLIENT_ID_SUBS.includes(sub)) id = resolveClientId(id, workspaceDir);
         if (sub === "clients") result = await client.clients();
         else if (sub === "triage") result = await client.triage(id, { all: opts.all });
         else if (sub === "striking-distance") result = await client.strikingDistance(id, opts);

@@ -161,7 +161,7 @@ palsync exercise        # drive a user flow in a browser
 palsync seo-audit       # on-page SEO audit of a web pal (also: palsync seo audit)
 palsync seo lint|schema|agentic [--json]          # offline SEO checks on local source
 palsync seo drift --snapshot|--diff [--json]      # SEO baseline snapshot / diff
-palsync audithelm clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck [--json]
+palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck [--json]
 palsync sync-datasets   # provision dataset tables from pal.json (safe by default)
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
@@ -184,12 +184,38 @@ lazily in the prompt.
 ### AuditHelm bridge
 
 `palsync audithelm …` and the `audithelm_*` MCP tools call the AuditHelm console web service.
-The MCP tools are registered only when the three required variables are set, so other sessions
-pay no tool bytes. Configure them in the environment (never in a committed file):
+The MCP tools are registered only when AuditHelm is configured, so other sessions pay no tool
+bytes. If the MCP server starts without the config, it checks again after each tool call and adds
+the `audithelm_*` tools once the config is present (the client gets `tools/list_changed`).
+
+No `.env` file is needed. Save the login once in the OS keychain, then link each site's workspace:
+
+```bash
+palsync audithelm login --api-key-file ~/ahk.txt   # or no flag: hidden prompt for the ahk_ key
+palsync audithelm login --api-key-file ~/ahk.txt --user-file ~/u.txt --pass-file ~/p.txt [--endpoint <url>]
+palsync audithelm logout                           # remove the saved values
+palsync audithelm link --domain www.example.com    # match a client by host (ignores www. and case)
+palsync audithelm link 42                          # or link a clientId directly
+palsync audithelm status [--json]                  # configured?, source of each value, endpoint, linked clientId
+palsync audithelm triage                           # clientId is optional: the linked one is used
+```
+
+Secrets come only from files or the hidden prompt, never from command-line values, and are never
+printed. `link` writes `.palsync/audithelm.json` (`{clientId, host}`) in the workspace (`--dir`
+or the current directory; for MCP, `PALSYNC_WORKSPACE`). With `--domain`, zero or several matches
+exit non-zero and list the candidates. `clientId` is optional in every CLI subcommand and
+`audithelm_*` tool that takes one; with no clientId and no link, the result is `invalid_input`
+naming `palsync audithelm link`. `status` reports where each value comes from (`env`,
+`keychain`, `palsync-login`, `default`, or `missing`), never the value.
+
+Each value resolves in this order: environment variable, then the saved keychain login, then (for
+user/pass only, when neither is saved) the workspace's palsync CloudPiston login (`.palsync.json`
+username and its stored password). A keychain with no backend (headless Linux) counts as nothing
+saved. The environment variables are:
 
 | Variable | Meaning |
 |---|---|
-| `AUDITHELM_ENDPOINT` | Optional. Web service URL; defaults to `https://secure.cloudpiston.com/cpservice/PAL-SE-1A04558C02D-70263D70`. |
+| `AUDITHELM_ENDPOINT` | Optional. Web service URL; defaults to `https://secure.cloudpiston.com/cpservice/PAL-SE-1A2241C6B27-7F29B6DB`. |
 | `AUDITHELM_CP_USER` | CloudPiston web service HTTP Basic Auth username. |
 | `AUDITHELM_CP_PASS` | CloudPiston web service HTTP Basic Auth password. |
 | `AUDITHELM_API_KEY` | AuditHelm workspace API key (`ahk_…`, Settings › Integrations), sent in the JSON body. |

@@ -35,7 +35,8 @@ function byToolName(a, b) {
 function logErr(msg) { try { process.stderr.write("[palsync-mcp] " + msg + "\n"); } catch (e) { /* stderr gone */ } }
 function stackOf(err) { return err && err.stack ? err.stack : String(err); }
 
-function createServer(getCtx, workspaceDir, { env = process.env } = {}) {
+// audithelmOptions go to audithelmConfig (keychain/resolvePassword injection in tests).
+function createServer(getCtx, workspaceDir, { env = process.env, audithelmOptions = {} } = {}) {
     // In-memory only: a first stats call is a real zero for this MCP process, never prior PID data.
     usage.initializeUsageTally(workspaceDir);
     // Pi's MCP adapter lists tools but does not surface initialize-result instructions to the model,
@@ -47,14 +48,38 @@ function createServer(getCtx, workspaceDir, { env = process.env } = {}) {
     // tools/list is served in code-point name order (see the handler below). Sort a COPY — never
     // mutate the exported TOOLS order (tests/tools import it).
     // AuditHelm tools join only when AuditHelm is configured, so other sessions pay no tool bytes.
-    const pending = TOOLS.concat(audithelmTools(env)).map(t => ({ name: t.name, tool: t }));
+    // When they are absent at startup, every tool call re-checks the config; the first time it is
+    // present they are registered once on the live server (the SDK sends tools/list_changed).
+    const audithelmOpts = Object.assign({ workspaceDir }, audithelmOptions);
+    const startupAudithelm = audithelmTools(env, audithelmOpts);
+    let audithelmRegistered = startupAudithelm.length > 0;
+    const pending = TOOLS.concat(startupAudithelm).map(t => ({ name: t.name, tool: t }));
     pending.sort(byToolName);
-    for (const entry of pending) {
-        const t = entry.tool;
+    let definitions = [];
+    function refreshAudithelm() {
+        if (audithelmRegistered) return;
+        let added;
+        try { added = audithelmTools(env, audithelmOpts); } catch (err) { return; }
+        if (!added.length) return;
+        audithelmRegistered = true;
+        for (const t of added) pending.push({ name: t.name, tool: t });
+        pending.sort(byToolName);
+        definitions = serializeToolDefinitions(pending.map(entry => entry.tool));
+        for (const t of added) registerOne(t);
+        logErr("AuditHelm is now configured — registered " + added.length + " audithelm_* tools");
+    }
+    const withAudithelmRecheck = handler => async (args, extra) => {
+        try {
+            return await handler(args, extra);
+        } finally {
+            try { refreshAudithelm(); } catch (err) { logErr("AuditHelm tool registration failed: " + stackOf(err)); }
+        }
+    };
+    function registerOne(t) {
         server.registerTool(
             t.name,
             { description: t.description, inputSchema: t.inputShape, annotations: t.annotations, title: t.title },
-            async (args, extra) => {
+            withAudithelmRecheck(async (args, extra) => {
                 const started = process.hrtime.bigint();
                 const cacheBefore = lintCache.readStats(workspaceDir);
                 // Belt-and-suspenders: the MCP SDK already wraps handlers, but we catch here too so
@@ -146,13 +171,14 @@ function createServer(getCtx, workspaceDir, { env = process.env } = {}) {
                     });
                     return { isError: true, content };
                 }
-            }
+            })
         );
     }
+    for (const entry of pending) registerOne(entry.tool);
     // Answer tools/list from toolSchema.js instead of the SDK's own conversion. The input schemas
     // are identical; this drops per-tool boilerplate the SDK adds ($schema, zod's MAX_SAFE_INTEGER
     // bounds, the default execution.taskSupport) that every host would otherwise put in the prompt.
-    const definitions = serializeToolDefinitions(pending.map(entry => entry.tool));
+    definitions = serializeToolDefinitions(pending.map(entry => entry.tool));
     server.server.removeRequestHandler("tools/list");
     server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: definitions }));
     return server;

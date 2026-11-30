@@ -1,12 +1,16 @@
 "use strict";
-// AuditHelm MCP tools. Registered only when AuditHelm is configured (AUDITHELM_CP_USER,
-// AUDITHELM_CP_PASS, AUDITHELM_API_KEY), so pal sessions without AuditHelm pay zero tool bytes.
-// They never touch the pal session or lock (needsCtx:false).
+// AuditHelm MCP tools. Registered only when AuditHelm is configured (env vars, the keychain login
+// saved by `palsync audithelm login`, or the workspace's palsync login for user/pass), so pal
+// sessions without AuditHelm pay zero tool bytes. The server registers them later if config
+// appears during the session. They never touch the pal session or lock (needsCtx:false).
+// clientId is optional: when omitted, the workspace's linked client (.palsync/audithelm.json,
+// written by `palsync audithelm link`) is used.
 const { z } = require("zod");
-const { createClient, audithelmConfig, isConfigured, errorResult } = require("../core/audithelm");
+const { createClient, audithelmConfig, isConfigured, resolveClientId, errorResult } = require("../core/audithelm");
 
-const clientIdShape = { clientId: z.number().int().positive() };
+const clientIdShape = { clientId: z.number().int().positive().optional() };
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
+const LINKED = " clientId defaults to the client linked to this workspace (palsync audithelm link).";
 
 function result(value) {
     return Object.assign({}, value, { message: JSON.stringify(value) });
@@ -17,14 +21,24 @@ function failure(err) {
     return Object.assign(out, { toolError: true, message: JSON.stringify(out) });
 }
 
+function workspaceOf(ctx) {
+    return (ctx && ctx.workspaceDir) || process.env.PALSYNC_WORKSPACE || process.cwd();
+}
+
 function makeTool(name, title, description, inputShape, annotations, invoke) {
+    const usesClientId = Object.prototype.hasOwnProperty.call(inputShape, "clientId");
     return {
         name, title, description, inputShape, annotations,
         needsCtx: false,
         async run(ctx, args = {}) {
-            const client = (ctx && ctx.audithelmClient) || createClient({ config: audithelmConfig() });
+            const workspaceDir = workspaceOf(ctx);
             try {
-                return result(await invoke(client, args));
+                const client = (ctx && ctx.audithelmClient) ||
+                    createClient({ config: audithelmConfig(process.env, { workspaceDir }) });
+                const input = usesClientId
+                    ? Object.assign({}, args, { clientId: resolveClientId(args.clientId, workspaceDir) })
+                    : args;
+                return result(await invoke(client, input));
             } catch (err) {
                 if (err && err.name === "AuditHelmError") return failure(err);
                 throw err;
@@ -38,11 +52,11 @@ const AUDITHELM_TOOLS = [
         "List the AuditHelm workspace's clients (clientId, name, host, status). Start here to find a clientId.",
         {}, READ, client => client.clients()),
     makeTool("audithelm_triage", "Triage an AuditHelm client",
-        "One compact SEO triage for a client: latest check, active findings, failing rule results, Search Console totals and top queries/pages. all:true also returns passing rules.",
+        "One compact SEO triage for a client: latest check, active findings, failing rule results, Search Console totals and top queries/pages. all:true also returns passing rules." + LINKED,
         Object.assign({ all: z.boolean().optional() }, clientIdShape), READ,
         (client, a) => client.triage(a.clientId, { all: !!a.all })),
     makeTool("audithelm_striking_distance", "Find striking-distance queries",
-        "Search Console queries ranking between minPos (8) and maxPos (20) with at least minImpressions (100), sorted by estimated click upside. groupedByPage:true groups queries under the exact ranking page URL; groupedByPage:false (older data) returns separate pages and queries lists.",
+        "Search Console queries ranking between minPos (8) and maxPos (20) with at least minImpressions (100), sorted by estimated click upside. groupedByPage:true groups queries under the exact ranking page URL; groupedByPage:false (older data) returns separate pages and queries lists." + LINKED,
         Object.assign({
             minImpressions: z.number().min(0).optional(),
             minPos: z.number().min(0).optional(),
@@ -50,10 +64,10 @@ const AUDITHELM_TOOLS = [
         }, clientIdShape), READ,
         (client, a) => client.strikingDistance(a.clientId, a)),
     makeTool("audithelm_crawl_pages", "List crawled pages",
-        "Crawled pages of the client's latest completed check: URL, status, redirect, title, meta description, canonical, H1.",
+        "Crawled pages of the client's latest completed check: URL, status, redirect, title, meta description, canonical, H1." + LINKED,
         clientIdShape, READ, (client, a) => client.crawlPages(a.clientId)),
     makeTool("audithelm_dataforseo", "Read DataForSEO summary",
-        "Latest complete DataForSEO snapshot for a client: backlink totals and PageSpeed/Lighthouse lab scores.",
+        "Latest complete DataForSEO snapshot for a client: backlink totals and PageSpeed/Lighthouse lab scores." + LINKED,
         clientIdShape, READ, (client, a) => client.dataForSeo(a.clientId)),
     makeTool("audithelm_update_finding", "Update an AuditHelm finding",
         "Change a finding's status, assignee, or note. status Dismissed requires dismissReason. Statuses: Open, In progress, Awaiting client, Awaiting platform, Resolved, Dismissed.",
@@ -67,14 +81,15 @@ const AUDITHELM_TOOLS = [
         { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         (client, a) => client.updateFinding(a)),
     makeTool("audithelm_recheck", "Start an AuditHelm check",
-        "Queue a new paid check for a client. Returns state already_running (not an error) when one is in progress.",
+        "Queue a new paid check for a client. Returns state already_running (not an error) when one is in progress." + LINKED,
         clientIdShape,
         { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         (client, a) => client.recheck(a.clientId))
 ];
 
-function audithelmTools(env = process.env) {
-    return isConfigured(env) ? AUDITHELM_TOOLS : [];
+// options are passed to audithelmConfig (workspaceDir, and keychain/resolvePassword in tests).
+function audithelmTools(env = process.env, options = {}) {
+    return isConfigured(env, options) ? AUDITHELM_TOOLS : [];
 }
 
 module.exports = { AUDITHELM_TOOLS, audithelmTools };

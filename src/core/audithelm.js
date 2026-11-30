@@ -2,9 +2,11 @@
 // AuditHelm bridge: a small client for the AuditHelm console web service (workflows/api.js in the
 // AuditHelm pal). Every call is one POST to the CloudPiston web service endpoint with HTTP Basic
 // Auth (the web service login) and a JSON body {action, apiKey, ...params}; the apiKey picks the
-// workspace. Secrets come from the environment only and never appear in a message or error.
+// workspace. Secrets come from the environment, the OS keychain (`palsync audithelm login`), or the
+// workspace's palsync login, and never appear in a message or error.
+const credentials = require("./audithelmCredentials");
 
-const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A04558C02D-70263D70";
+const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A2241C6B27-7F29B6DB";
 const DEFAULT_TIMEOUT_MS = 30000;
 
 // AuditHelm's fixed error vocabulary (api.js agentError).
@@ -34,20 +36,66 @@ class AuditHelmError extends Error {
     }
 }
 
-function audithelmConfig(env = process.env) {
-    const config = {
-        endpoint: env.AUDITHELM_ENDPOINT || DEFAULT_ENDPOINT,
+function workspaceOf(env, workspaceDir) {
+    return workspaceDir || env.PALSYNC_WORKSPACE || process.cwd();
+}
+
+// Resolution order per value: env var, then the saved keychain value (`palsync audithelm login`),
+// then, for user/pass only and only when neither is set above, the workspace's palsync
+// CloudPiston login (.palsync.json username + resolvePassword). Never throws: a keychain with no
+// backend counts as "nothing saved". config.sources names where each value came from, never the
+// value. Options are injectable for tests: keychain, resolvePassword, workspaceDir.
+function audithelmConfig(env = process.env, { workspaceDir, keychain, resolvePassword } = {}) {
+    const fromEnv = {
+        endpoint: env.AUDITHELM_ENDPOINT || "",
         user: env.AUDITHELM_CP_USER || "",
         pass: env.AUDITHELM_CP_PASS || "",
         apiKey: env.AUDITHELM_API_KEY || ""
     };
-    config.missing = ["AUDITHELM_CP_USER", "AUDITHELM_CP_PASS", "AUDITHELM_API_KEY"]
-        .filter(name => !env[name]);
+    const needsSaved = Object.keys(fromEnv).some(k => !fromEnv[k]);
+    const saved = needsSaved ? credentials.readSaved({ keychain }) : { values: {}, error: null };
+    const config = { endpoint: "", user: "", pass: "", apiKey: "" };
+    const sources = {};
+    for (const key of Object.keys(config)) {
+        if (fromEnv[key]) { config[key] = fromEnv[key]; sources[key] = "env"; }
+        else if (saved.values[key]) { config[key] = saved.values[key]; sources[key] = "keychain"; }
+        else sources[key] = "missing";
+    }
+    if (!config.endpoint) { config.endpoint = DEFAULT_ENDPOINT; sources.endpoint = "default"; }
+    if (!config.user && !config.pass) {
+        const login = credentials.readPalsyncLogin(workspaceOf(env, workspaceDir));
+        if (login) {
+            let password = null;
+            try {
+                const resolve = resolvePassword || require("../auth/credentialStore").resolvePassword;
+                password = resolve(login.cloudUrl, login.username, { env }).password;
+            } catch (e) { password = null; }
+            if (password) {
+                config.user = login.username;
+                config.pass = password;
+                sources.user = "palsync-login";
+                sources.pass = "palsync-login";
+            }
+        }
+    }
+    config.sources = sources;
+    config.keychainError = saved.error;
+    config.missing = [["user", "AUDITHELM_CP_USER"], ["pass", "AUDITHELM_CP_PASS"], ["apiKey", "AUDITHELM_API_KEY"]]
+        .filter(([key]) => !config[key]).map(([, name]) => name);
     return config;
 }
 
-function isConfigured(env = process.env) {
-    return audithelmConfig(env).missing.length === 0;
+function isConfigured(env = process.env, options = {}) {
+    return audithelmConfig(env, options).missing.length === 0;
+}
+
+// The explicit clientId, else the workspace's linked one (.palsync/audithelm.json).
+function resolveClientId(value, workspaceDir) {
+    if (value != null && String(value).trim() !== "") return value;
+    const link = credentials.readLink(workspaceDir || process.env.PALSYNC_WORKSPACE || process.cwd());
+    if (link) return link.clientId;
+    throw new AuditHelmError("invalid_input", "No clientId given and no AuditHelm client is linked to this workspace. " +
+        "Pass a clientId, or link one with `palsync audithelm link <clientId>` or `palsync audithelm link --domain <host>`.");
 }
 
 function errorResult(err) {
@@ -57,7 +105,7 @@ function errorResult(err) {
 function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     async function call(action, params = {}) {
         if (config.missing && config.missing.length) {
-            throw new AuditHelmError("not_configured", "AuditHelm is not configured: set " + config.missing.join(", ") + ".", { action });
+            throw new AuditHelmError("not_configured", "AuditHelm is not configured: set " + config.missing.join(", ") + ", or run `palsync audithelm login`.", { action });
         }
         const body = Object.assign({}, params, { action, apiKey: config.apiKey });
         const controller = new AbortController();
@@ -81,7 +129,7 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
             clearTimeout(timer);
         }
         if (res.status === 401 || res.status === 403) {
-            throw new AuditHelmError("auth_failed", "The CloudPiston web service refused the login (HTTP " + res.status + "). Check AUDITHELM_CP_USER and AUDITHELM_CP_PASS.", { action, status: res.status });
+            throw new AuditHelmError("auth_failed", "The CloudPiston web service refused the login (HTTP " + res.status + "). Check AUDITHELM_CP_USER and AUDITHELM_CP_PASS (or the user/pass saved by `palsync audithelm login`).", { action, status: res.status });
         }
         const text = await res.text();
         let json = null;
@@ -318,5 +366,5 @@ async function recheck(call, clientId) {
 
 module.exports = {
     DEFAULT_ENDPOINT, ACTIVE_FINDING_STATUSES, FINDING_STATUSES, TARGET_CTR,
-    AuditHelmError, audithelmConfig, isConfigured, createClient, errorResult, strikingRows, sampleRows
+    AuditHelmError, audithelmConfig, isConfigured, resolveClientId, createClient, errorResult, strikingRows, sampleRows
 };
