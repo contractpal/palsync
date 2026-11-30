@@ -123,9 +123,27 @@ test("seo-autofix follows the 6-step flow and the shared AUTO/HUMAN classes", ()
         assert.ok(text.includes(needle), "seo-autofix must cover " + needle);
     }
     // Steps appear in order.
-    const order = ["**Site and check.**", "**Gather.**", "**Classify**", "**AUTO.**", "**HUMAN.**", "**Report.**"]
+    const order = ["**Site and check.**", "**Gather.**", "**Classify**", "**AUTO.**", "**Lighthouse loop.**",
+        "**HUMAN.**", "**Report.**"]
         .map(s => text.indexOf(s));
     assert.ok(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])), "steps in order: " + order);
+});
+
+test("seo-autofix loops Lighthouse to >= 95 with a 3-round cap and early stop", () => {
+    const text = skillText("seo-autofix");
+    const step = text.slice(text.indexOf("**Lighthouse loop.**"), text.indexOf("**HUMAN.**"));
+    assert.match(step, /every\s+category\s+on\s+every\s+page\s+>= 95/, "target: every category on every page >= 95");
+    for (const needle of ["palsync seo audit", ">= 95", "3 rounds", "no score improved", "lighthouse.scores", "lighthouse.failed", "lighthouseSummary.lowest",
+        ".palsync/lighthouse/", "lighthouse.skipped", "never blocks", "HUMAN"]) {
+        assert.ok(step.includes(needle), "Lighthouse loop must cover " + needle);
+    }
+    assert.match(text, /final Lighthouse scores/, "report lists final scores");
+    assert.match(text, /audits that still fail/, "report lists remaining failures");
+    const classes = read(CLASSES_FILE);
+    const auto = classes.slice(classes.indexOf("## AUTO"), classes.indexOf("## HUMAN"));
+    assert.match(auto, /Technical Lighthouse fixes/, "AUTO class for technical Lighthouse fixes");
+    assert.match(auto, /do not change\s+claims/);
+    assert.match(auto, /changes a claim is HUMAN/);
 });
 
 test("seo-autofix-classes defines the AUTO allow-list; unsure or claim-changing is HUMAN", () => {

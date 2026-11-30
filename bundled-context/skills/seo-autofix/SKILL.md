@@ -33,10 +33,21 @@ Follow `../shared/references/seo-rules.md` and `../shared/references/seo-autofix
    revert or fix that change and run the checks again. When all pass, push this one site (`pal_push` / `palsync push`) with no per-diff approval. The push updates
    the source pal; a human deploys it. For each fixed finding:
    `audithelm_update_finding {findingId, status: "In progress", note: "palsync autofix: <change>"}`.
-5. **HUMAN.** Write one recommendation per item with the 4 rubric fields, and the
+5. **Lighthouse loop.** After the AUTO push, run `palsync seo audit --json` (or `pal_seo_audit`).
+   It runs Lighthouse on the test instance for every page with status 200: each page has
+   `lighthouse.scores` (0-100 per category) and `lighthouse.failed` (id, title, displayValue,
+   savings, items); `lighthouseSummary.lowest` is the lowest score per category. Full reports are in
+   `.palsync/lighthouse/`. Lighthouse is advisory: it never blocks a push. The target is every
+   category on every page >= 95. For each failed audit, classify it with `seo-autofix-classes.md`:
+   apply the AUTO technical fixes, run the step 4 checks, push, and run the audit again. Stop after
+   3 rounds, when every score is >= 95, or when no score improved in a round. A page with
+   `lighthouse.skipped` gets no fixes; report its `reason`. Failed audits that need a claim or
+   content change are HUMAN: add them to step 6.
+6. **HUMAN.** Write one recommendation per item with the 4 rubric fields, and the
    `FILE / ISSUE / PROPOSED DIFF / WHY` block when a diff applies. Do not apply them. Ask the user
    which to approve with the structured question tool (multi-select). Apply only the approved items,
    run the step 4 checks again, and push.
-6. **Report.** Write `.palsync/seo-reports/YYYY-MM-DD-autofix.md`: the AUTO changes with their
-   finding ids, and the HUMAN items with status `approved` or `pending`. Tell the user to deploy in
+7. **Report.** Write `.palsync/seo-reports/YYYY-MM-DD-autofix.md`: the AUTO changes with their
+   finding ids, the HUMAN items with status `approved` or `pending`, the final Lighthouse scores
+   per page, the rounds used, and the Lighthouse audits that still fail. Tell the user to deploy in
    PalBuilder, then run `/seo-verify` after the deploy.

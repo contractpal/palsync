@@ -23,6 +23,12 @@ Only these items are AUTO:
 11. robots.txt, llms.txt, or sitemap correctness.
 12. `noindex` on a page that must be indexed, only when the AuditHelm rule says so.
 13. Mixed content (`http:` asset on an `https:` page) when the `https:` URL works.
+14. Technical Lighthouse fixes (performance, accessibility, best practices, SEO) that do not change
+    claims or content meaning: image size, format, `width`/`height`, and lazy loading; unused or
+    render-blocking CSS/JS; font loading; color contrast in the existing palette; form labels,
+    `aria-*` and accessible names from visible text; tap-target size; link and button names;
+    console errors; deprecated APIs. A Lighthouse fix that changes visible text meaning, adds or
+    removes content, or changes a claim is HUMAN.
 
 An AUTO fix never adds `aggregateRating` or `review`, never replaces a `${...}` dynamic value with a
 literal, and never changes text beyond what the item needs. If a fix needs a fact that is not on the

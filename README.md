@@ -331,7 +331,9 @@ work on the linked site. They share one rule set (`shared/references/seo-rules.m
 shown as a gated diff with a 4-field rubric and waits for your approval before a push; only
 `/seo-verify`, and `/seo-autofix` after you agree, queue a paid AuditHelm recheck. `/seo-autofix` runs the full audit, fixes and pushes
 the safe AUTO class (`shared/references/seo-autofix-classes.md`) when all local checks pass, and asks
-you to approve each HUMAN-judgment item; it queues a recheck only after you agree, when the last check
+you to approve each HUMAN-judgment item. After the AUTO push it re-runs `palsync seo audit` and fixes
+technical Lighthouse failures (AUTO) until every category on every page scores >= 95, for at most 3
+rounds, stopping early when no score improves; claim or content changes stay HUMAN. It queues a recheck only after you agree, when the last check
 is missing or older than 7 days. You still deploy in PalBuilder. Reports go to `.palsync/seo-reports/`.
 
 **Goal-to-ship (autonomous builds):**
