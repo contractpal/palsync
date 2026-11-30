@@ -229,11 +229,40 @@ function seoEnvelopeResults(res) {
         }
         for (const finding of page.findings || []) findings.push(Object.assign({}, finding, { file: page.page }));
         for (const item of page.passed || []) passing.push(Object.assign({}, item, { file: page.page }));
+        findings.push(...lighthouseEnvelopeFindings(page.lighthouse, page.page));
     }
+    if (!res.pages) findings.push(...lighthouseEnvelopeFindings(res.lighthouse, null));
     for (const crawler of Object.values(res.crawlerFiles || {})) {
         for (const finding of crawler.findings || []) findings.push(Object.assign({}, finding, { file: crawler.label }));
     }
     return { findings, passing };
+}
+
+// Lighthouse is advisory: failed audits become bounded WARN findings (never errors), so the
+// envelope `ok` and the CLI exit code depend only on SEO errors.
+const LIGHTHOUSE_ENVELOPE_MAX = 8;
+function lighthouseEnvelopeFindings(lh, file) {
+    if (!lh || lh.skipped) return [];
+    return (lh.failed || []).slice(0, LIGHTHOUSE_ENVELOPE_MAX).map(a => {
+        const at = (a.items || []).map(i => i.selector || i.url || i.snippet).filter(Boolean);
+        const savings = a.savings ? " Savings: " + Object.entries(a.savings).map(([k, v]) => k + " " + v).join(", ") + "." : "";
+        return { severity: "warn", rule: "lighthouse:" + a.id, file,
+            message: a.title + (a.displayValue ? " (" + a.displayValue + ")" : "") + "." + savings + (at.length ? " At: " + at.join(", ") + "." : "") };
+    });
+}
+
+// Compact per-page Lighthouse scores for the envelope (scores 0-100, or the skip reason).
+function lighthouseEnvelopeField(res) {
+    const summary = res.lighthouseSummary;
+    if (!summary) return null;
+    if (summary.disabled) return { skipped: true, reason: summary.reason };
+    const pages = {};
+    const entries = res.pages ? res.pages.filter(p => p.lighthouse).map(p => [p.page, p.lighthouse]) : (res.lighthouse ? [["landing", res.lighthouse]] : []);
+    for (const [name, lh] of entries) {
+        pages[name] = lh.skipped ? { skipped: true, reason: lh.reason }
+            : Object.assign({}, lh.scores, { failed: (lh.failed || []).length, report: lh.report ? lh.report.html || lh.report.json : null });
+    }
+    return { advisory: true, lowest: summary.lowest, pages };
 }
 
 function pushVisibilityFindings(res) {
@@ -1907,12 +1936,13 @@ const TOOLS = [
     },
     {
         name: "pal_seo_audit",
-        description: "Audit last-pushed WEB pages for on-page SEO and crawler files. Returns every problem, fix, and passing check. Read the palbuilder-seo skill before writing heads; this verifies the result. Not for console pals.",
-        inputShape: diagnosticInputShape,
+        description: "Audit last-pushed WEB pages: SEO, crawler files, advisory Lighthouse (lighthouse:false skips). Lists each problem, fix, passing check. Use palbuilder-seo first. No console pals.",
+        inputShape: Object.assign({}, diagnosticInputShape, { lighthouse: z.boolean().optional() }),
         async run(ctx, args = {}) {
             const disabled = testingDisabledResult(ctx, "pal_seo_audit");
             if (disabled) return disabled;
-            const res = await runSeoAudit(ctx.session, ctx.record.palGuid, ctx.record, ctx.workspaceDir);
+            const res = await runSeoAudit(ctx.session, ctx.record.palGuid, ctx.record, ctx.workspaceDir,
+                { lighthouse: args.lighthouse !== false });
             if (ctx.lifecycle) ctx.lifecycle.onActivity(); // audit takes the lock via preview — re-arm idle
             if (!res.audited) {
                 return Object.assign(res, { message: "SEO audit could not run: " + res.reason +
@@ -1936,7 +1966,8 @@ const TOOLS = [
                 warnings: res.warnings || 0,
                 dirty: !!res.dirty,
                 dirtyFiles: res.dirtyFiles || []
-            }, envelopeFields(ctx.workspaceDir, "pal_seo_audit", source, args, projection));
+            }, envelopeFields(ctx.workspaceDir, "pal_seo_audit", source, args, projection,
+                res.lighthouseSummary ? { lighthouse: lighthouseEnvelopeField(res) } : null));
         }
     },
     {
@@ -2648,7 +2679,7 @@ function safeTestResult(result) {
 }
 
 module.exports = { TOOLS, serverFindings, ensureFreshStart, overridePhrase, blockedMessage, formatExpect, formatValidation, isBenignServerNote,
-    htmlRegionResult, recordScreenshotEvidence, screenshotEvidenceIdentity, safeTestResult, formatPushValidationRefusal, seoEnvelopeResults,
+    htmlRegionResult, recordScreenshotEvidence, screenshotEvidenceIdentity, safeTestResult, formatPushValidationRefusal, seoEnvelopeResults, lighthouseEnvelopeField,
     pushVisibilityFindings, testEnvelopeFindings, datasetSaveFindings, testEnvelopeProjection,
     seoEnvelopeProjection, pushEnvelopeProjection, testActionFields, failureLineSummary, addExpectContext,
     expectBodyBlock, debugHasDiagnosticLines, debugFailed, screenshotEnvelopeProjection, testPreviewStatus,

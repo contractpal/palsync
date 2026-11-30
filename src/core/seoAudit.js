@@ -13,6 +13,7 @@
 //   "warn"  = best-practice gap; review it
 // Every finding is a full sentence with the fix — built for the least capable agent.
 const { runPreview, openInstanceSession } = require("./preview");
+const { runLighthouse, summarizeLighthouse } = require("./lighthouse");
 const fs = require("fs");
 const path = require("path");
 
@@ -313,11 +314,13 @@ function formatSeoAudit(result) {
         const lines = [head];
         if (result.errors > 0) lines.push("ERROR = materially hurts how search engines/social scrapers handle the page; fix every error.");
         lines.push(...crawlerFileLines(result.crawlerFiles));
+        lines.push(...lighthouseSummaryLine(result.lighthouseSummary));
         for (const p of result.pages) {
             if (p.fetchFailed) { lines.push(p.page + ": ERROR — page did not render (HTTP " + p.status + "). Check the route in the workflow and the pal.json entry."); continue; }
-            if (!p.findings.length) continue;
+            if (!p.findings.length && !p.lighthouse) continue;
             lines.push(p.page + (p.noindex ? " (noindex — warnings suppressed)" : "") + ":");
             appendGroupedFindings(lines, p.findings);
+            lines.push(...lighthouseLines(p.lighthouse, "   "));
         }
         const clean = result.pages.filter(p => !p.fetchFailed && !p.findings.length).length;
         lines.push(clean + "/" + result.pageCount + " pages fully clean.");
@@ -330,6 +333,8 @@ function formatSeoAudit(result) {
     if (errors > 0) lines.push("ERROR = materially hurts how search engines/social scrapers handle this page; fix every error.");
     lines.push(...crawlerFileLines(result.crawlerFiles));
     appendGroupedFindings(lines, findings);
+    if (result.lighthouse) lines.push(...lighthouseLines(result.lighthouse, ""));
+    else lines.push(...lighthouseSummaryLine(result.lighthouseSummary));
     if (passed.length) lines.push("Passed: " + passed.map(p => p.message).join(" · "));
     return lines.join("\n");
 }
@@ -351,8 +356,44 @@ function appendGroupedFindings(lines, findings) {
     if (grouped) lines.push("   " + grouped + " duplicate finding(s) grouped.");
 }
 
+// Lighthouse lines for one page: scores, then the worst failed audits (bounded).
+const LH_MAX_FAILED = 8;
+function lighthouseLines(lh, indent) {
+    if (!lh) return [];
+    if (lh.skipped) return [indent + "Lighthouse (advisory): skipped — " + lh.reason];
+    const scores = Object.entries(lh.scores || {}).map(([k, v]) => k + " " + (v === null ? "n/a" : v)).join(" · ");
+    const lines = [indent + "Lighthouse (advisory): " + scores + (lh.report && lh.report.html ? " — report " + lh.report.html : "")];
+    for (const a of (lh.failed || []).slice(0, LH_MAX_FAILED)) {
+        const sav = a.savings ? " [save " + Object.entries(a.savings).map(([k, v]) => k + " " + v).join(", ") + "]" : "";
+        const at = (a.items || []).map(i => i.selector || i.url || i.snippet).filter(Boolean).slice(0, 3);
+        lines.push(indent + "   WARNING lighthouse:" + a.id + " — " + a.title + (a.displayValue ? " (" + a.displayValue + ")" : "") + sav
+            + (at.length ? " at " + at.join(", ") : ""));
+    }
+    const more = (lh.failed || []).length - LH_MAX_FAILED;
+    if (more > 0) lines.push(indent + "   " + more + " more failed audit(s) in the full report.");
+    return lines;
+}
+
+function lighthouseSummaryLine(summary) {
+    if (!summary) return [];
+    if (summary.disabled || (!summary.ran && summary.reason)) return ["Lighthouse (advisory): skipped — " + summary.reason];
+    const lowest = Object.entries(summary.lowest || {}).map(([k, v]) => k + " " + v).join(" · ");
+    return ["Lighthouse (advisory, never blocks) lowest per category: " + (lowest || "none")
+        + (summary.skipped ? " (" + summary.skipped + " page(s) skipped)" : "")];
+}
+
 // Fetch the rendered page via the preview plumbing and audit it. Web pals only.
-async function runSeoAudit(session, guid, record, workspaceDir) {
+// options.lighthouse === false skips the Lighthouse step; options.deps lets tests stub
+// runPreview / openInstanceSession / the Lighthouse runner.
+async function runSeoAudit(session, guid, record, workspaceDir, options = {}) {
+    const deps = options.deps || {};
+    const preview = deps.runPreview || runPreview;
+    const openInst = deps.openInstanceSession || openInstanceSession;
+    const doLighthouse = options.lighthouse !== false;
+    const lh = (url, inst, name) => runLighthouse(url, { cookieHeader: inst && inst.cookieHeader ? inst.cookieHeader() : "",
+        workspaceDir, name, runner: deps.lighthouseRunner, timeoutMs: deps.lighthouseTimeoutMs });
+    const disabledSummary = { disabled: true, ran: 0, skipped: 0, lowest: {}, reason: "disabled (--no-lighthouse / lighthouse:false)" };
+
     // Page list from the workspace manifest — audit EVERY page, not just the landing page
     // (the OBE smoke test had to rebuild this by hand: 9 of 23 pages had findings index.html didn't).
     let pageNames = [];
@@ -362,20 +403,29 @@ async function runSeoAudit(session, guid, record, workspaceDir) {
     } catch (e) { /* fall through to landing-page-only */ }
 
     if (!pageNames.length) {
-        const p = await runPreview(session, guid, record, workspaceDir, { workflow: "web" });
+        const p = await preview(session, guid, record, workspaceDir, { workflow: "web" });
         if (!p.previewed) return { audited: false, reason: p.reason, validation: p.validation };
         if (!p.agentVisible) {
             return { audited: false, reason: "SEO audit works on WEB pals (their render is publicly fetchable). This is a " + p.kind + " pal — console pages aren't crawled by search engines, so an SEO audit doesn't apply." };
         }
         const result = auditHtml(p.html, { url: p.url });
-        const inst = await openInstanceSession(session, guid);
+        const inst = await openInst(session, guid);
         const crawlerFiles = inst.opened ? await auditCrawlerFiles(inst) : null;
         const ct = crawlerTotals(crawlerFiles);
+        let lighthouse, lighthouseSummary = disabledSummary;
+        if (doLighthouse) {
+            lighthouse = inst.opened && p.status === 200
+                ? await lh(p.finalUrl || p.url, inst, "index")
+                : { skipped: true, reason: inst.opened ? "landing page HTTP " + p.status : "test instance did not open" };
+            lighthouseSummary = summarizeLighthouse([lighthouse]);
+            if (lighthouse.skipped) lighthouseSummary.reason = lighthouse.reason;
+        }
+        // Advisory only: Lighthouse never adds to errors or warnings.
         return Object.assign({ audited: true, dirty: p.dirty, dirtyFiles: p.dirtyFiles, pages: null, crawlerFiles }, result,
-            { errors: result.errors + ct.errors, warnings: result.warnings + ct.warnings });
+            { errors: result.errors + ct.errors, warnings: result.warnings + ct.warnings, lighthouse, lighthouseSummary });
     }
 
-    const inst = await openInstanceSession(session, guid);
+    const inst = await openInst(session, guid);
     if (!inst.opened) return { audited: false, reason: inst.reason, validation: inst.validation };
     const crawlerFiles = await auditCrawlerFiles(inst);
     const pages = [];
@@ -395,10 +445,14 @@ async function runSeoAudit(session, guid, record, workspaceDir) {
             a.warnings = 0;
             a.errors = a.findings.length;
         }
-        pages.push(Object.assign({ page: name, noindex }, a));
+        const page = Object.assign({ page: name, noindex }, a);
+        // Advisory only: Lighthouse never adds to errors or warnings.
+        if (doLighthouse) page.lighthouse = await lh(r.url, inst, name);
+        pages.push(page);
         errors += a.errors; warnings += a.warnings;
     }
     const ct = crawlerTotals(crawlerFiles);
-    return { audited: true, pages, errors: errors + ct.errors, warnings: warnings + ct.warnings, pageCount: pageNames.length, crawlerFiles };
+    const lighthouseSummary = doLighthouse ? summarizeLighthouse(pages.map(p => p.lighthouse)) : disabledSummary;
+    return { audited: true, pages, errors: errors + ct.errors, warnings: warnings + ct.warnings, pageCount: pageNames.length, crawlerFiles, lighthouseSummary };
 }
-module.exports = { auditHtml, formatSeoAudit, runSeoAudit, collectMetas, auditRobotsTxt, auditSitemapXml, auditCrawlerFile, auditCrawlerFiles };
+module.exports = { auditHtml, formatSeoAudit, lighthouseLines, lighthouseSummaryLine, runSeoAudit, collectMetas, auditRobotsTxt, auditSitemapXml, auditCrawlerFile, auditCrawlerFiles };

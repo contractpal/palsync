@@ -47,7 +47,7 @@ const USAGE = [
     "                                                               Open the rendered pal in a real browser window (human review)",
     "  palsync screenshot [<page>] [--viewport desktop|mobile] [--full-page] [--workflow console|web|transaction] [--workflow-name <name>] [--action <name>] [--param k=v ...] [--expect <string> ...] [--keep-lock] [--dir <ws>]",
     "                                                               Render a pal to a PNG (WEB page via [<page>]; console/transaction action state via --action+--param; --expect proves the screen)",
-    "  palsync seo-audit [--keep-lock] [--dir <ws>]             On-page SEO audit of a WEB pal's rendered page",
+    "  palsync seo-audit [--keep-lock] [--no-lighthouse] [--dir <ws>]  On-page SEO audit of a WEB pal's rendered page (+ advisory Lighthouse)",
     "  palsync seo lint|schema|drift|agentic [--json] [--dir <ws>]   Offline SEO checks on local source (palsync seo --help)",
     "  palsync audithelm <subcommand> [--json]                       AuditHelm API bridge (palsync audithelm --help)",
     "  palsync exercise --steps '<json>' | --steps-file <path> [--workflow console|web|transaction] [--viewport desktop|mobile] [--keep-lock] [--dir <ws>]",
@@ -93,11 +93,12 @@ const USAGE = [
 ].join("\n");
 
 function parseFlags(argv) {
-    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined, json: false };
+    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined, json: false, lighthouse: true };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === "--force" || a === "-f") flags.force = true;
         else if (a === "--keep-lock") flags.keepLock = true;
+        else if (a === "--no-lighthouse") flags.lighthouse = false;
         else if (a === "--preview") flags.preview = true;
         else if (a === "--no-preview") flags.preview = false;
         else if (a === "--open") flags.open = true;
@@ -493,7 +494,8 @@ async function run(cmd, argv, opts) {
     }
 
     if (cmd === "seo-audit") {
-        const res = await toolByName("pal_seo_audit").run(ctx, {});
+        // Lighthouse is advisory: its warnings never change this exit code.
+        const res = await toolByName("pal_seo_audit").run(ctx, { lighthouse: flags.lighthouse });
         console.log(res.message);
         if (!flags.keepLock && ctx.session.lockInfo) await releaseLock(ctx);
         return res.audited && res.errors === 0 ? 0 : 1;

@@ -12,7 +12,7 @@ const USAGE = [
     "  palsync seo drift   --snapshot|--diff [--baseline <file>] [--json] [--dir <ws>]",
     "                      Write or compare the SEO baseline (default " + DEFAULT_BASELINE + ")",
     "  palsync seo agentic [--json] [--dir <ws>]                     robots.txt AI crawlers, llms.txt, 404 / catch-all routing",
-    "  palsync seo audit   [--keep-lock] [--dir <ws>]                Rendered-page audit of the last push (same as seo-audit)",
+    "  palsync seo audit   [--keep-lock] [--no-lighthouse] [--dir <ws>]  Rendered-page audit of the last push + advisory Lighthouse (same as seo-audit)",
     "",
     "Exit code: 1 when a check reports an error, or when drift --diff finds changes; 2 on bad usage."
 ].join("\n");

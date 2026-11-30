@@ -777,7 +777,7 @@
   {
     "name": "pal_seo_audit",
     "title": "Audit web page SEO",
-    "description": "Audit last-pushed WEB pages for on-page SEO and crawler files. Returns every problem, fix, and passing check. Read the palbuilder-seo skill before writing heads; this verifies the result. Not for console pals.",
+    "description": "Audit last-pushed WEB pages: SEO, crawler files, advisory Lighthouse (lighthouse:false skips). Lists each problem, fix, passing check. Use palbuilder-seo first. No console pals.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -801,6 +801,9 @@
           "type": "boolean"
         },
         "includeDebug": {
+          "type": "boolean"
+        },
+        "lighthouse": {
           "type": "boolean"
         }
       }
