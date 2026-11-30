@@ -23,11 +23,9 @@ function fakeKeychain() {
 test("MCP server: audithelm_* tools appear once after a tool call finds config present", async () => {
     const ws = tmpWorkspace();
     const keychain = fakeKeychain();
-    let clock = 1000;
     const server = createServer(async () => { throw new Error("context must stay lazy"); }, ws, {
         env: {},
-        audithelmOptions: { keychain, resolvePassword: () => ({ password: null, source: null }) },
-        now: () => clock
+        audithelmOptions: { keychain, resolvePassword: () => ({ password: null, source: null }) }
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "audithelm-dynamic-test", version: "1" });
@@ -40,19 +38,12 @@ test("MCP server: audithelm_* tools appear once after a tool call finds config p
     assert.deepEqual(before.filter(n => n.startsWith("audithelm_")), []);
 
     // Not configured yet: a tool call registers nothing.
-    clock += 6000;
     await client.callTool({ name: "pal_stats", arguments: {} });
     assert.equal((await names()).length, before.length);
     assert.equal(changed, 0);
 
-    // Config appears mid-session. Within the 5 s TTL the memoized "not configured" result is used.
+    // Config appears mid-session: the very first tool call after it registers the tools.
     credentials.save({ apiKey: "ahk_saved", user: "u", pass: "p" }, { keychain });
-    clock += 1000;
-    await client.callTool({ name: "pal_stats", arguments: {} });
-    assert.equal((await names()).length, before.length);
-
-    // After the TTL, the next tool call registers the tools.
-    clock += 5000;
     await client.callTool({ name: "pal_stats", arguments: {} });
     const after = await names();
     assert.equal(after.length, before.length + 7);
@@ -65,7 +56,6 @@ test("MCP server: audithelm_* tools appear once after a tool call finds config p
     // Further calls never register them again.
     const changedAfter = changed;
     await client.callTool({ name: "pal_stats", arguments: {} });
-    clock += 60000;
     await client.callTool({ name: "pal_stats", arguments: {} });
     const again = await names();
     assert.deepEqual(again, after);
@@ -76,12 +66,11 @@ test("MCP server: audithelm_* tools appear once after a tool call finds config p
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-async function connectWithClock(keychain, clock) {
+async function connect(keychain) {
     const ws = tmpWorkspace();
     const server = createServer(async () => { throw new Error("context must stay lazy"); }, ws, {
         env: {},
-        audithelmOptions: { keychain, resolvePassword: () => ({ password: null, source: null }) },
-        now: () => clock.t
+        audithelmOptions: { keychain, resolvePassword: () => ({ password: null, source: null }) }
     });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "audithelm-dynamic-test", version: "1" });
@@ -89,25 +78,19 @@ async function connectWithClock(keychain, clock) {
     return { ws, server, client };
 }
 
-test("MCP server: an unconfigured server reads the keychain at most once per 5 s", async () => {
+test("MCP server: an unconfigured server re-checks the config after every tool call", async () => {
     const keychain = fakeKeychain();
     let reads = 0;
     const getPassword = keychain.getPassword;
     keychain.getPassword = (url, user) => { reads++; return getPassword(url, user); };
-    const clock = { t: 1000 };
-    const { ws, client } = await connectWithClock(keychain, clock);
+    const { ws, client } = await connect(keychain);
     const startupReads = reads;
     assert.ok(startupReads > 0, "the startup check reads the keychain");
 
-    for (let i = 0; i < 5; i++) {
-        clock.t += 500;
+    for (let i = 1; i <= 3; i++) {
         await client.callTool({ name: "pal_stats", arguments: {} });
+        assert.equal(reads, startupReads * (i + 1), "tool call " + i + " did not re-check the keychain");
     }
-    assert.equal(reads, startupReads, "a call within the TTL read the keychain again");
-
-    clock.t += 3000;
-    await client.callTool({ name: "pal_stats", arguments: {} });
-    assert.equal(reads, startupReads * 2, "the check after the TTL did not read the keychain");
 
     await client.close();
     fs.rmSync(ws, { recursive: true, force: true });
@@ -115,8 +98,7 @@ test("MCP server: an unconfigured server reads the keychain at most once per 5 s
 
 test("MCP server: a failed registration part way is retried with no duplicate tools", async () => {
     const keychain = fakeKeychain();
-    const clock = { t: 1000 };
-    const { ws, server, client } = await connectWithClock(keychain, clock);
+    const { ws, server, client } = await connect(keychain);
     const names = async () => (await client.listTools()).tools.map(t => t.name);
     const before = await names();
 
@@ -129,13 +111,11 @@ test("MCP server: a failed registration part way is retried with no duplicate to
     };
 
     credentials.save({ apiKey: "ahk_saved", user: "u", pass: "p" }, { keychain });
-    clock.t += 6000;
     await client.callTool({ name: "pal_stats", arguments: {} });
     const partial = await names();
     assert.equal(partial.length, before.length + 2, "the 2 tools that registered stay listed");
 
-    // After the TTL, the retry registers the remaining 5 tools.
-    clock.t += 6000;
+    // The next tool call retries and registers the remaining 5 tools.
     await client.callTool({ name: "pal_stats", arguments: {} });
     const after = await names();
     assert.equal(after.length, before.length + 7);
@@ -144,7 +124,6 @@ test("MCP server: a failed registration part way is retried with no duplicate to
 
     // Registered now: no more attempts.
     const callsAfter = audithelmCalls;
-    clock.t += 6000;
     await client.callTool({ name: "pal_stats", arguments: {} });
     assert.equal(audithelmCalls, callsAfter);
     assert.deepEqual(await names(), after);

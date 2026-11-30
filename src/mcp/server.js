@@ -35,12 +35,8 @@ function byToolName(a, b) {
 function logErr(msg) { try { process.stderr.write("[palsync-mcp] " + msg + "\n"); } catch (e) { /* stderr gone */ } }
 function stackOf(err) { return err && err.stack ? err.stack : String(err); }
 
-// How long a "not configured" AuditHelm check is reused before the keychain is read again.
-const AUDITHELM_RECHECK_MS = 5000;
-
 // audithelmOptions go to audithelmConfig (keychain/resolvePassword injection in tests).
-// now is an injectable clock (ms) for the AuditHelm re-check TTL.
-function createServer(getCtx, workspaceDir, { env = process.env, audithelmOptions = {}, now = Date.now } = {}) {
+function createServer(getCtx, workspaceDir, { env = process.env, audithelmOptions = {} } = {}) {
     // In-memory only: a first stats call is a real zero for this MCP process, never prior PID data.
     usage.initializeUsageTally(workspaceDir);
     // Pi's MCP adapter lists tools but does not surface initialize-result instructions to the model,
@@ -57,16 +53,11 @@ function createServer(getCtx, workspaceDir, { env = process.env, audithelmOption
     const audithelmOpts = Object.assign({ workspaceDir }, audithelmOptions);
     const startupAudithelm = audithelmTools(env, audithelmOpts);
     let audithelmRegistered = startupAudithelm.length > 0;
-    // The "not configured" result is memoized for AUDITHELM_RECHECK_MS, so an unconfigured server
-    // does not read the keychain on every tool call; a mid-session login shows up after the TTL.
-    let audithelmCheckedAt = audithelmRegistered ? null : now();
     const pending = TOOLS.concat(startupAudithelm).map(t => ({ name: t.name, tool: t }));
     pending.sort(byToolName);
     let definitions = [];
     function refreshAudithelm() {
         if (audithelmRegistered) return;
-        if (audithelmCheckedAt !== null && now() - audithelmCheckedAt < AUDITHELM_RECHECK_MS) return;
-        audithelmCheckedAt = now();
         let added;
         try { added = audithelmTools(env, audithelmOpts); } catch (err) { return; }
         if (!added.length) return;
@@ -83,7 +74,7 @@ function createServer(getCtx, workspaceDir, { env = process.env, audithelmOption
             definitions = serializeToolDefinitions(pending.map(entry => entry.tool));
         }
         // Only after every tool registered: a failure part way leaves the flag false, so the next
-        // re-check (after the TTL) adds the remaining tools.
+        // tool call's re-check adds the remaining tools.
         audithelmRegistered = true;
         logErr("AuditHelm is now configured — registered " + fresh.length + " audithelm_* tools");
     }
