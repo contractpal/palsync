@@ -28,7 +28,10 @@ classes are in `../shared/references/seo-autofix-classes.md`; `/seo-autofix` fix
    - the drift guard: `palsync seo drift --diff --baseline .palsync/seo-baseline.json --dir . --json`
      (rules file).
 
-   If a check fails or drift is BLOCK, fix or revert your local edit and report.
+   `seo drift --diff` exits 1 on any change. Drift rows caused by your own edit do not block: review
+   them. Block only on drift rows you did not intend (for example lost JSON-LD, title, canonical, or
+   robots on pages you did not touch). If lint, schema, or agentic report `errors`, drift has an
+   unintended row, or a push-gate BLOCK appears, fix or revert your local edit and report.
 7. **Stop.** Show the diff and check results, and ask for explicit approval to push. Do not push
    before approval, and do not set the finding to `Resolved`. After approval and push, run
    `/seo-verify <findingId>`.

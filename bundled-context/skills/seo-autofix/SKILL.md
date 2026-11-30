@@ -24,11 +24,13 @@ Follow `../shared/references/seo-rules.md` and `../shared/references/seo-autofix
    - `palsync seo lint --dir . --domain <linked host> --json`
    - `palsync seo schema --dir . --json`
    - `palsync seo agentic --dir . --json` when robots.txt, llms.txt, or the sitemap changed
-   - `palsync seo drift --diff --baseline .palsync/seo-baseline.json --dir . --json` (drift guard;
-     AUTO changes are EXPECTED)
+   - `palsync seo drift --diff --baseline .palsync/seo-baseline.json --dir . --json` (drift guard)
 
-   Any error or a BLOCK stops the push: revert or fix that change and run the checks again. When all
-   pass, push this one site (`pal_push` / `palsync push`) with no per-diff approval. The push updates
+   `seo drift --diff` exits 1 on any change, and AUTO edits are expected changes. Drift rows caused
+   by the AUTO changes you just made do not block: review them. Block only on drift rows you did not
+   intend (for example lost JSON-LD, title, canonical, or robots on pages you did not touch).
+   Lint, schema, or agentic `errors`, an unintended drift row, or a push-gate BLOCK stops the push:
+   revert or fix that change and run the checks again. When all pass, push this one site (`pal_push` / `palsync push`) with no per-diff approval. The push updates
    the source pal; a human deploys it. For each fixed finding:
    `audithelm_update_finding {findingId, status: "In progress", note: "palsync autofix: <change>"}`.
 5. **HUMAN.** Write one recommendation per item with the 4 rubric fields, and the
