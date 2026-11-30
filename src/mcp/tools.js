@@ -14,6 +14,7 @@ const { runScreenshot } = require("../core/screenshot");
 const { runExercise, formatExercise, applyRunId, redactStepValues, redactSecretForms } = require("../core/exercise");
 const { mergeWorkspace, formatMerge } = require("../core/merge");
 const { runSeoAudit } = require("../core/seoAudit");
+const { runLocalSeo } = require("../core/seoLocal");
 const { runRegression, captureBaseline, captureApproval } = require("../core/regression");
 const { readGoal, lintGoal, formatGoalLint } = require("../core/goal");
 const { syncDatasets } = require("../core/datasets");
@@ -1939,6 +1940,27 @@ const TOOLS = [
         }
     },
     {
+        name: "pal_seo_check",
+        description: "Offline SEO checks on LOCAL source files (no push): lint (head tags, headings, alt, canonicals, internal links), schema (JSON-LD fields), drift (mode snapshot|diff against a baseline), agentic (robots.txt AI crawlers, llms.txt, 404). For the rendered page use pal_seo_audit.",
+        needsCtx: false,
+        inputShape: {
+            check: z.enum(["lint", "schema", "drift", "agentic"]),
+            mode: z.enum(["snapshot", "diff"]).optional(),
+            domain: z.string().optional(),
+            baseline: z.string().optional(),
+            maxFindings: z.number().int().positive().optional()
+        },
+        async run(ctx, args = {}) {
+            const res = runLocalSeo(args.check, ctx.workspaceDir, { mode: args.mode, domain: args.domain, baseline: args.baseline });
+            const cap = args.maxFindings || 100;
+            const findings = res.findings || [];
+            const out = Object.assign({}, res, { ok: (res.errors || 0) === 0, findings: findings.slice(0, cap) });
+            if (findings.length > cap) out.findingsOmitted = findings.length - cap;
+            delete out.blockList;
+            return Object.assign(out, { message: JSON.stringify(out) });
+        }
+    },
+    {
         name: "pal_context",
         description: "Load an on-demand PalSync contract section by exact id or keyword query (sync-workflow, creating-files, datasets). For LOCAL structural impact before an edit, use pal_impact({target}) instead.",
         needsCtx: false,
@@ -2594,6 +2616,8 @@ const TOOL_HINTS = {
     pal_screenshot: ["Capture rendered pal screen", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],
     pal_exercise: ["Exercise pal behavior", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
     pal_seo_audit: ["Audit web page SEO", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
+    // drift mode snapshot writes the baseline file; every other check only reads.
+    pal_seo_check: ["Check local SEO source", { readOnlyHint: false, destructiveHint: false, idempotentHint: true }],
     pal_goal_lint: ["Lint pal goal", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
     pal_capture_baseline: ["Capture approved regression baseline", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
     pal_regression: ["Run regression check", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],

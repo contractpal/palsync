@@ -48,6 +48,8 @@ const USAGE = [
     "  palsync screenshot [<page>] [--viewport desktop|mobile] [--full-page] [--workflow console|web|transaction] [--workflow-name <name>] [--action <name>] [--param k=v ...] [--expect <string> ...] [--keep-lock] [--dir <ws>]",
     "                                                               Render a pal to a PNG (WEB page via [<page>]; console/transaction action state via --action+--param; --expect proves the screen)",
     "  palsync seo-audit [--keep-lock] [--dir <ws>]             On-page SEO audit of a WEB pal's rendered page",
+    "  palsync seo lint|schema|drift|agentic [--json] [--dir <ws>]   Offline SEO checks on local source (palsync seo --help)",
+    "  palsync audithelm <subcommand> [--json]                       AuditHelm API bridge (palsync audithelm --help)",
     "  palsync exercise --steps '<json>' | --steps-file <path> [--workflow console|web|transaction] [--viewport desktop|mobile] [--keep-lock] [--dir <ws>]",
     "                                                               Exercise workflow actions end-to-end; assert expect/absent strings in the rendered result",
     "  palsync icon [<image>] [--label \"<text>\"] [--dir <ws>]  Fit any svg/png/jpg to the 48x48 console icon and register it (consoleSettings; offline)",

@@ -125,6 +125,8 @@ The agent calls these for you — you never run them by hand:
 | `pal_exercise` | Drive the rendered pal in a browser to exercise a user flow. |
 | `pal_context` | Load focused PalSync contract sections on demand for sync, file-creation, and dataset work. |
 | `pal_seo_audit` | On-page SEO audit of a web pal — title/description, canonical, `og:` tags, JSON-LD validity, heading order, `lang`, image dimensions, thin content, img alt, … Every finding carries the exact fix. |
+| `pal_seo_check` | Offline SEO checks on local source, no push needed: `lint` (title/description, H1, heading skips, img alt, canonicals, internal links), `schema` (JSON-LD fields for Organization, SoftwareApplication, FAQPage, BreadcrumbList), `drift` (`snapshot`/`diff` against `.palsync/seo-baseline.json`), `agentic` (robots.txt AI search vs training crawlers, `llms.txt`, 404 handling). `${...}` values are reported as dynamic, not checked. |
+| `audithelm_*` | AuditHelm bridge (only listed when AuditHelm is configured, see below): `clients`, `triage`, `striking_distance`, `crawl_pages`, `dataforseo`, `update_finding`, `recheck`. |
 | `pal_sync_datasets` | Create/update dataset tables from `pal.json`. Never deletes data by default; destructive `recreate` requires an exact typed confirmation. |
 | `pal_data_set` | Create/update a pal-level Data map (`pal.getData("name")`) in `pal.json` — full replace of that name's key/value set. Local edit only; `pal_push` to send it. |
 | `pal_data_delete` | Delete a pal-level Data map by name from `pal.json`. Local edit only; `pal_push` to send the removal. |
@@ -155,7 +157,10 @@ palsync open            # open the rendered pal in a real browser
 palsync fetch           # fetch a rendered page/endpoint
 palsync screenshot      # screenshot the rendered pal
 palsync exercise        # drive a user flow in a browser
-palsync seo-audit       # on-page SEO audit of a web pal
+palsync seo-audit       # on-page SEO audit of a web pal (also: palsync seo audit)
+palsync seo lint|schema|agentic [--json]          # offline SEO checks on local source
+palsync seo drift --snapshot|--diff [--json]      # SEO baseline snapshot / diff
+palsync audithelm clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck [--json]
 palsync sync-datasets   # provision dataset tables from pal.json (safe by default)
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
@@ -174,6 +179,25 @@ All workspace commands take `--dir <workspace>` (default: current directory). Se
 identical to the MCP tools — same drift guards, same preserve-on-pull. Pi users do not register an
 MCP server manually: its native extension privately spawns `palsync-mcp` and activates tools
 lazily in the prompt.
+
+### AuditHelm bridge
+
+`palsync audithelm …` and the `audithelm_*` MCP tools call the AuditHelm console web service.
+The MCP tools are registered only when the three required variables are set, so other sessions
+pay no tool bytes. Configure them in the environment (never in a committed file):
+
+| Variable | Meaning |
+|---|---|
+| `AUDITHELM_ENDPOINT` | Optional. Web service URL; defaults to `https://secure.cloudpiston.com/cpservice/PAL-SE-1A04558C02D-70263D70`. |
+| `AUDITHELM_CP_USER` | CloudPiston web service HTTP Basic Auth username. |
+| `AUDITHELM_CP_PASS` | CloudPiston web service HTTP Basic Auth password. |
+| `AUDITHELM_API_KEY` | AuditHelm workspace API key (`ahk_…`, Settings › Integrations), sent in the JSON body. |
+
+Errors come back as structured codes: `invalid_api_key`, `unknown_action`, `not_found`,
+`check_already_running` (`recheck` reports that last one as `state: "already_running"`, not a
+failure), plus local `not_configured`, `auth_failed`, `invalid_input`, `network_error`,
+`bad_response`. `striking-distance` ranks AuditHelm's stored top-25 query and page samples;
+AuditHelm does not store query-to-page pairs, so queries are not mapped to pages.
 
 ### Verification and final review settings
 

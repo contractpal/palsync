@@ -13,7 +13,7 @@ basis that could not be reproduced.
 
 | Runtime | Section | Source | Bytes | Est. tokens | Loading |
 |---|---|---|---:|---:|---|
-| All | `tool-definitions` | `src/mcp/tools.js` | 30,541 | 7,636 | release-stable |
+| All | `tool-definitions` | `src/mcp/tools.js` | 31,272 | 7,818 | release-stable |
 | Claude | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 2,206 | 552 | release-stable |
 | Codex/OpenCode/Pi | `contract-doc` | `bundled-context/CLAUDE.md + generator stamp` | 4,336 | 1,084 | release-stable |
 | All | `skill-catalog` | `bundled-context/skills/*/SKILL.md#frontmatter` | 2,787 | 697 | release-stable |

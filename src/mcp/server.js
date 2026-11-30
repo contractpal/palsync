@@ -11,6 +11,7 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { TOOLS, ensureFreshStart } = require("./tools");
+const { audithelmTools } = require("./audithelmTools");
 const { buildContext } = require("./context");
 const usage = require("../core/usage");
 const lintCache = require("../core/lintCache");
@@ -34,7 +35,7 @@ function byToolName(a, b) {
 function logErr(msg) { try { process.stderr.write("[palsync-mcp] " + msg + "\n"); } catch (e) { /* stderr gone */ } }
 function stackOf(err) { return err && err.stack ? err.stack : String(err); }
 
-function createServer(getCtx, workspaceDir) {
+function createServer(getCtx, workspaceDir, { env = process.env } = {}) {
     // In-memory only: a first stats call is a real zero for this MCP process, never prior PID data.
     usage.initializeUsageTally(workspaceDir);
     // Pi's MCP adapter lists tools but does not surface initialize-result instructions to the model,
@@ -45,7 +46,8 @@ function createServer(getCtx, workspaceDir) {
     );
     // tools/list is served in code-point name order (see the handler below). Sort a COPY — never
     // mutate the exported TOOLS order (tests/tools import it).
-    const pending = TOOLS.map(t => ({ name: t.name, tool: t }));
+    // AuditHelm tools join only when AuditHelm is configured, so other sessions pay no tool bytes.
+    const pending = TOOLS.concat(audithelmTools(env)).map(t => ({ name: t.name, tool: t }));
     pending.sort(byToolName);
     for (const entry of pending) {
         const t = entry.tool;

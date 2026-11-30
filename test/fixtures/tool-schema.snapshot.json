@@ -1133,6 +1133,50 @@
     }
   },
   {
+    "name": "pal_seo_check",
+    "title": "Check local SEO source",
+    "description": "Offline SEO checks on LOCAL source files (no push): lint (head tags, headings, alt, canonicals, internal links), schema (JSON-LD fields), drift (mode snapshot|diff against a baseline), agentic (robots.txt AI crawlers, llms.txt, 404). For the rendered page use pal_seo_audit.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string",
+          "enum": [
+            "lint",
+            "schema",
+            "drift",
+            "agentic"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "snapshot",
+            "diff"
+          ]
+        },
+        "domain": {
+          "type": "string"
+        },
+        "baseline": {
+          "type": "string"
+        },
+        "maxFindings": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "check"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true
+    }
+  },
+  {
     "name": "pal_stats",
     "title": "Report PalSync session stats",
     "description": "Report this session's PalSync stats: model usage (when the harness exposes it), tool calls/bytes/durations, injected-context size, and verification-evidence counts. Offline and read-only.",

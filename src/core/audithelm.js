@@ -1,0 +1,270 @@
+"use strict";
+// AuditHelm bridge: a small client for the AuditHelm console web service (workflows/api.js in the
+// AuditHelm pal). Every call is one POST to the CloudPiston web service endpoint with HTTP Basic
+// Auth (the web service login) and a JSON body {action, apiKey, ...params}; the apiKey picks the
+// workspace. Secrets come from the environment only and never appear in a message or error.
+
+const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A04558C02D-70263D70";
+const DEFAULT_TIMEOUT_MS = 30000;
+
+// AuditHelm's fixed error vocabulary (api.js agentError).
+const ERROR_HINTS = {
+    invalid_api_key: "AuditHelm rejected the API key (invalid_api_key). Set AUDITHELM_API_KEY to the workspace's current ahk_ key (Settings > Integrations); a new key replaces the old one.",
+    unknown_action: "AuditHelm did not perform the action (unknown_action). The deployed AuditHelm may not have this action yet, a value (status, assignee) was invalid, or the server failed internally.",
+    not_found: "AuditHelm found no such record in this workspace (not_found). Check the id with audithelm_clients or the findings list.",
+    check_already_running: "A check is already running or queued for this client (check_already_running)."
+};
+
+// libs/console/findings.js FINDING_STATUSES and its isActive() set.
+const FINDING_STATUSES = ["Open", "In progress", "Awaiting client", "Awaiting platform", "Resolved", "Dismissed"];
+const ACTIVE_FINDING_STATUSES = ["Open", "In progress", "Awaiting client", "Awaiting platform"];
+// crawl.js outcomes: only needs_attention is a failure; healthy, not_evaluated, not_applicable are not.
+const PASSING_OUTCOMES = ["healthy", "not_applicable"];
+const TOP_ROWS = 10;
+// Striking-distance upside: estimated extra clicks if the query reached about position 3.
+// 0.10 is a rough position-3 organic CTR; it ranks opportunities, it is not a forecast.
+const TARGET_CTR = 0.10;
+
+class AuditHelmError extends Error {
+    constructor(code, message, extra = {}) {
+        super(message);
+        this.name = "AuditHelmError";
+        this.code = code;
+        Object.assign(this, extra);
+    }
+}
+
+function audithelmConfig(env = process.env) {
+    const config = {
+        endpoint: env.AUDITHELM_ENDPOINT || DEFAULT_ENDPOINT,
+        user: env.AUDITHELM_CP_USER || "",
+        pass: env.AUDITHELM_CP_PASS || "",
+        apiKey: env.AUDITHELM_API_KEY || ""
+    };
+    config.missing = ["AUDITHELM_CP_USER", "AUDITHELM_CP_PASS", "AUDITHELM_API_KEY"]
+        .filter(name => !env[name]);
+    return config;
+}
+
+function isConfigured(env = process.env) {
+    return audithelmConfig(env).missing.length === 0;
+}
+
+function errorResult(err) {
+    return { ok: false, error: err.code || "error", message: err.message, action: err.action };
+}
+
+function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+    async function call(action, params = {}) {
+        if (config.missing && config.missing.length) {
+            throw new AuditHelmError("not_configured", "AuditHelm is not configured: set " + config.missing.join(", ") + ".", { action });
+        }
+        const body = Object.assign({}, params, { action, apiKey: config.apiKey });
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        let res;
+        try {
+            res = await fetchImpl(config.endpoint, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "Authorization": "Basic " + Buffer.from(config.user + ":" + config.pass).toString("base64")
+                },
+                body: JSON.stringify(body),
+                signal: controller.signal
+            });
+        } catch (e) {
+            const reason = e && e.name === "AbortError" ? "timed out after " + timeoutMs + " ms" : "network error";
+            throw new AuditHelmError("network_error", "AuditHelm " + action + " failed: " + reason + ".", { action });
+        } finally {
+            clearTimeout(timer);
+        }
+        if (res.status === 401 || res.status === 403) {
+            throw new AuditHelmError("auth_failed", "The CloudPiston web service refused the login (HTTP " + res.status + "). Check AUDITHELM_CP_USER and AUDITHELM_CP_PASS.", { action, status: res.status });
+        }
+        const text = await res.text();
+        let json = null;
+        try { json = JSON.parse(text); } catch (e) { json = null; }
+        if (!json || typeof json !== "object") {
+            throw new AuditHelmError("bad_response", "AuditHelm " + action + " returned HTTP " + res.status + " without a JSON body.", { action, status: res.status });
+        }
+        if (json.ok !== true) {
+            const code = typeof json.error === "string" && json.error ? json.error : "bad_response";
+            throw new AuditHelmError(code, ERROR_HINTS[code] || ("AuditHelm " + action + " failed (" + code + ")."), { action, status: res.status });
+        }
+        return json;
+    }
+
+    return {
+        call,
+        clients: () => call("listClients"),
+        crawlPages: clientId => call("getCrawlPages", { clientId: idParam(clientId, "clientId") }),
+        dataForSeo: clientId => call("getDataForSeo", { clientId: idParam(clientId, "clientId") }),
+        triage: (clientId, opts) => triage(call, clientId, opts),
+        strikingDistance: (clientId, opts) => strikingDistance(call, clientId, opts),
+        updateFinding: args => updateFinding(call, args),
+        recheck: clientId => recheck(call, clientId)
+    };
+}
+
+// api.js reads ids as text; send a clean integer string and refuse anything else locally.
+function idParam(value, name) {
+    const text = String(value == null ? "" : value).trim();
+    if (!/^[1-9][0-9]*$/.test(text)) {
+        throw new AuditHelmError("invalid_input", name + " must be a positive integer.");
+    }
+    return text;
+}
+
+function num(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+// gsc.js stores sample rows as {label, clicks, impressions, ctr, position} with string numbers.
+function sampleRows(sample) {
+    const rows = sample && Array.isArray(sample.rows) ? sample.rows : [];
+    return rows.map(row => ({
+        label: String(row.label == null ? "" : row.label),
+        clicks: num(row.clicks),
+        impressions: num(row.impressions),
+        ctr: num(row.ctr),
+        position: num(row.position)
+    }));
+}
+
+function compactSearchConsole(sc) {
+    if (!sc) return null;
+    return {
+        property: sc.property,
+        periodStart: sc.periodStart,
+        periodEnd: sc.periodEnd,
+        source: sc.source,
+        fetchedAt: sc.fetchedAt,
+        clicks: num(sc.clicks),
+        impressions: num(sc.impressions),
+        ctr: num(sc.ctr),
+        position: num(sc.position),
+        topQueries: sampleRows(sc.topQueries).slice(0, TOP_ROWS),
+        topPages: sampleRows(sc.topPages).slice(0, TOP_ROWS)
+    };
+}
+
+async function triage(call, clientId, { all = false } = {}) {
+    const id = idParam(clientId, "clientId");
+    const [latest, findings, results, search] = await Promise.all([
+        call("getLatestCheck", { clientId: id }),
+        call("listFindings", { clientId: id }),
+        call("getCheckResults", { clientId: id }),
+        call("getSearchConsole", { clientId: id })
+    ]);
+    const allFindings = Array.isArray(findings.findings) ? findings.findings : [];
+    const active = allFindings.filter(f => ACTIVE_FINDING_STATUSES.includes(f.status));
+    const allResults = Array.isArray(results.results) ? results.results : [];
+    const byOutcome = {};
+    for (const r of allResults) byOutcome[r.outcome || ""] = (byOutcome[r.outcome || ""] || 0) + 1;
+    const shown = all ? allResults : allResults.filter(r => !PASSING_OUTCOMES.includes(r.outcome));
+    return {
+        ok: true,
+        clientId: Number(id),
+        clientName: latest.clientName || findings.clientName || "",
+        check: latest.check || null,
+        counts: {
+            findingsTotal: allFindings.length,
+            findingsActive: active.length,
+            resultsTotal: allResults.length,
+            resultsShown: shown.length,
+            byOutcome
+        },
+        findings: active,
+        assignees: findings.assignees || [],
+        results: shown,
+        resultsFilter: all ? "all" : "excludes " + PASSING_OUTCOMES.join(", "),
+        searchConsole: compactSearchConsole(search.searchConsole)
+    };
+}
+
+function strikingRows(rows, { minImpressions, minPos, maxPos }) {
+    return rows
+        .filter(r => r.impressions >= minImpressions && r.position >= minPos && r.position <= maxPos)
+        .map(r => Object.assign({}, r, {
+            upsideClicks: Math.max(0, Math.round(r.impressions * TARGET_CTR - r.clicks))
+        }))
+        .sort((a, b) => b.upsideClicks - a.upsideClicks || b.impressions - a.impressions || a.position - b.position);
+}
+
+// AuditHelm stores the query and page samples as two single-dimension lists (no query->page
+// pairs), so "grouped by page" is the page list itself under the same position/impression
+// bounds; queries are ranked on their own. Both are top-25 samples, not the full property.
+async function strikingDistance(call, clientId, opts = {}) {
+    const id = idParam(clientId, "clientId");
+    const bounds = {
+        minImpressions: opts.minImpressions == null ? 100 : Number(opts.minImpressions),
+        minPos: opts.minPos == null ? 8 : Number(opts.minPos),
+        maxPos: opts.maxPos == null ? 20 : Number(opts.maxPos)
+    };
+    for (const [k, v] of Object.entries(bounds)) {
+        if (!Number.isFinite(v) || v < 0) throw new AuditHelmError("invalid_input", k + " must be a non-negative number.");
+    }
+    if (bounds.minPos > bounds.maxPos) throw new AuditHelmError("invalid_input", "minPos must not be greater than maxPos.");
+    const search = await call("getSearchConsole", { clientId: id });
+    const sc = search.searchConsole;
+    if (!sc) {
+        return { ok: true, clientId: Number(id), bounds, searchConsole: null, queries: [], pages: [], note: "No Search Console data is stored for this client." };
+    }
+    const queries = strikingRows(sampleRows(sc.topQueries), bounds);
+    const pages = strikingRows(sampleRows(sc.topPages), bounds);
+    return {
+        ok: true,
+        clientId: Number(id),
+        bounds,
+        period: { start: sc.periodStart, end: sc.periodEnd, property: sc.property },
+        totals: {
+            queries: queries.length,
+            pages: pages.length,
+            upsideClicks: queries.reduce((s, q) => s + q.upsideClicks, 0)
+        },
+        pages,
+        queries,
+        note: "Upside = impressions x " + TARGET_CTR + " (about position-3 CTR) - clicks. AuditHelm stores separate top-" +
+            "25 query and page samples without query-page pairs, so queries are not mapped to pages."
+    };
+}
+
+async function updateFinding(call, args = {}) {
+    const params = { findingId: idParam(args.findingId, "findingId") };
+    if (args.status != null) {
+        if (!FINDING_STATUSES.includes(args.status)) {
+            throw new AuditHelmError("invalid_input", "status must be one of: " + FINDING_STATUSES.join(", ") + ".");
+        }
+        params.status = args.status;
+    }
+    if (args.status === "Dismissed" && !(typeof args.dismissReason === "string" && args.dismissReason.trim())) {
+        throw new AuditHelmError("invalid_input", "dismissReason is required when status is Dismissed.");
+    }
+    for (const key of ["assignee", "note", "dismissReason"]) {
+        if (args[key] != null) params[key] = String(args[key]);
+    }
+    if (Object.keys(params).length === 1) {
+        throw new AuditHelmError("invalid_input", "Give at least one of status, assignee, note, dismissReason.");
+    }
+    return call("updateFinding", params);
+}
+
+async function recheck(call, clientId) {
+    const id = idParam(clientId, "clientId");
+    try {
+        return await call("startCheck", { clientId: id });
+    } catch (e) {
+        if (e && e.code === "check_already_running") {
+            return { ok: true, clientId: Number(id), state: "already_running", started: false, message: ERROR_HINTS.check_already_running + " No new check was queued." };
+        }
+        throw e;
+    }
+}
+
+module.exports = {
+    DEFAULT_ENDPOINT, ACTIVE_FINDING_STATUSES, FINDING_STATUSES, TARGET_CTR,
+    AuditHelmError, audithelmConfig, isConfigured, createClient, errorResult, strikingRows, sampleRows
+};
