@@ -21,8 +21,12 @@ const USAGE = [
     "  palsync audithelm dataforseo [clientId] [--json]",
     "  palsync audithelm update-finding <findingId> [--status <s>] [--assignee <profileId>] [--note <text>] [--dismiss-reason <text>] [--json]",
     "  palsync audithelm recheck [clientId] [--json]",
+    "  palsync audithelm link-checks [clientId] [--all] [--json]",
+    "  palsync audithelm page-facts [clientId] [--url <pageUrl>] [--json]",
+    "  palsync audithelm requirements [reqId...] [--json]",
     "",
     "clientId defaults to the client linked to the workspace (--dir or cwd) by `palsync audithelm link`.",
+    "link-checks shows only broken links (non-OK state or HTTP >= 400); --all shows every link.",
     "login without --api-key-file asks for the ahk_ key with a hidden prompt. Saved values live in the OS keychain.",
     "Config order: env vars, then the saved login, then (user/pass only) the workspace's palsync CloudPiston login.",
     "Environment: AUDITHELM_CP_USER, AUDITHELM_CP_PASS (web service Basic Auth), AUDITHELM_API_KEY (ahk_ workspace key),",
@@ -32,10 +36,10 @@ const USAGE = [
 const VALUE_FLAGS = {
     "--min-impressions": "minImpressions", "--min-pos": "minPos", "--max-pos": "maxPos",
     "--status": "status", "--assignee": "assignee", "--note": "note", "--dismiss-reason": "dismissReason",
-    "--dir": "dir", "--domain": "domain", "--endpoint": "endpoint",
+    "--dir": "dir", "--domain": "domain", "--url": "url", "--endpoint": "endpoint",
     "--api-key-file": "apiKeyFile", "--user-file": "userFile", "--pass-file": "passFile"
 };
-const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "recheck"];
+const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "recheck", "link-checks", "page-facts"];
 const LOCAL_SUBS = ["login", "logout", "link", "status"];
 
 function parse(argv) {
@@ -112,6 +116,21 @@ const HUMAN = {
     },
     "update-finding"(r) {
         line("Finding " + r.findingId + (r.changed ? " updated: " + JSON.stringify(r.changes) : " unchanged."));
+    },
+    "link-checks"(r) {
+        line(r.count + (r.brokenOnly ? " broken" : "") + " link(s) of " + r.totalLinks + " from check " + (r.checkId || "none") + (r.truncated ? " (truncated)" : ""));
+        for (const l of r.links || []) line("  " + (l.statusCode || "-") + " " + l.state + "  " + l.url + (l.sourceUrl ? "  (on " + l.sourceUrl + ")" : "") + (l.reason ? " - " + l.reason : ""));
+    },
+    "page-facts"(r) {
+        line(r.count + " page(s) from check " + (r.checkId || "none") + (r.truncated ? " (truncated)" : ""));
+        for (const p of r.pages || []) {
+            line("  " + p.pageUrl);
+            line("    lang " + (p.htmlLang || "-") + ", viewport " + (p.viewport || "-") + ", headings " + JSON.stringify(p.headingLevels == null ? null : p.headingLevels));
+        }
+    },
+    requirements(r) {
+        line(r.count + " requirement(s)");
+        for (const q of r.requirements || []) line("  " + q.reqId + "  " + q.title + (q.remediationHint ? " - " + q.remediationHint : ""));
     },
     recheck(r) {
         if (r.state === "already_running") line(r.message);
@@ -298,6 +317,9 @@ async function run(argv, { env = process.env, fetchImpl, keychain, resolvePasswo
         else if (sub === "striking-distance") result = await client.strikingDistance(id, opts);
         else if (sub === "crawl-pages") result = await client.crawlPages(id);
         else if (sub === "dataforseo") result = await client.dataForSeo(id);
+        else if (sub === "link-checks") result = await client.linkChecks(id, { brokenOnly: !opts.all });
+        else if (sub === "page-facts") result = await client.pageFacts(id, { url: opts.url });
+        else if (sub === "requirements") result = await client.requirements(opts.positional.join(","));
         else if (sub === "update-finding") result = await client.updateFinding(Object.assign({}, opts, { findingId: id }));
         else result = await client.recheck(id);
     } catch (e) {

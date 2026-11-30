@@ -161,7 +161,7 @@ palsync exercise        # drive a user flow in a browser
 palsync seo-audit       # on-page SEO audit of a web pal (also: palsync seo audit)
 palsync seo lint|schema|agentic [--json]          # offline SEO checks on local source
 palsync seo drift --snapshot|--diff [--json]      # SEO baseline snapshot / diff
-palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck [--json]
+palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck|link-checks|page-facts|requirements [--json]
 palsync sync-datasets   # provision dataset tables from pal.json (safe by default)
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
@@ -227,6 +227,18 @@ failure), plus local `not_configured`, `auth_failed`, `invalid_input`, `network_
 returns its paired query-page sample (`queryPages`, top 100 rows; `groupedByPage: true`). Older
 snapshots and CSV imports have no pairs, so it ranks the separate top-25 query and page samples
 instead (`groupedByPage: false`).
+
+Three read-only fix-data reads give an agent what it needs to fix findings:
+
+```bash
+palsync audithelm link-checks [clientId] [--all]          # broken links only (non-OK state or HTTP >= 400); --all = every link
+palsync audithelm page-facts [clientId] [--url <pageUrl>] # per-page facts (lang, viewport, headings, images, links, entity...)
+palsync audithelm requirements [reqId...]                 # rule title, source, method, explanation, remediation hint
+```
+
+The MCP tools are `audithelm_link_checks` (`brokenOnly`, default true), `audithelm_page_facts`
+(`url`), and `audithelm_requirements` (`reqIds`). An older deployed AuditHelm that does not know
+these actions answers `unknown_action`; the error then says to update AuditHelm.
 
 ### Verification and final review settings
 

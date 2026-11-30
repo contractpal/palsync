@@ -53,6 +53,18 @@ test("every audithelm_* tool and palsync audithelm|seo subcommand named in the s
     }
 });
 
+test("the fix-data tools and subcommands exist (link checks, page facts, requirements)", () => {
+    const { AUDITHELM_TOOLS } = require("../src/mcp/audithelmTools");
+    const tools = new Set(AUDITHELM_TOOLS.map(t => t.name));
+    const audithelm = usageSubcommands(require("../src/cli/audithelmCommand").USAGE, "audithelm");
+    for (const name of ["audithelm_link_checks", "audithelm_page_facts", "audithelm_requirements"]) {
+        assert.ok(tools.has(name), "missing tool " + name);
+    }
+    for (const sub of ["link-checks", "page-facts", "requirements"]) {
+        assert.ok(audithelm.has(sub), "missing subcommand audithelm " + sub);
+    }
+});
+
 test("no new skill mentions sites.json, seo-ops, or a clientId argument", () => {
     for (const { name, text } of texts()) {
         assert.doesNotMatch(text, /sites\.json/, name + " must not mention sites.json");

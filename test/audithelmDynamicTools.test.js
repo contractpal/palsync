@@ -46,8 +46,8 @@ test("MCP server: audithelm_* tools appear once after a tool call finds config p
     credentials.save({ apiKey: "ahk_saved", user: "u", pass: "p" }, { keychain });
     await client.callTool({ name: "pal_stats", arguments: {} });
     const after = await names();
-    assert.equal(after.length, before.length + 7);
-    assert.equal(after.filter(n => n.startsWith("audithelm_")).length, 7);
+    assert.equal(after.length, before.length + 10);
+    assert.equal(after.filter(n => n.startsWith("audithelm_")).length, 10);
     assert.equal(new Set(after).size, after.length, "a tool is listed twice");
     assert.deepEqual(after, after.slice().sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), "tools/list stays code-point sorted");
     await new Promise(resolve => setImmediate(resolve));
@@ -115,11 +115,11 @@ test("MCP server: a failed registration part way is retried with no duplicate to
     const partial = await names();
     assert.equal(partial.length, before.length + 2, "the 2 tools that registered stay listed");
 
-    // The next tool call retries and registers the remaining 5 tools.
+    // The next tool call retries and registers the remaining 8 tools.
     await client.callTool({ name: "pal_stats", arguments: {} });
     const after = await names();
-    assert.equal(after.length, before.length + 7);
-    assert.equal(after.filter(n => n.startsWith("audithelm_")).length, 7);
+    assert.equal(after.length, before.length + 10);
+    assert.equal(after.filter(n => n.startsWith("audithelm_")).length, 10);
     assert.equal(new Set(after).size, after.length, "a tool is listed twice");
 
     // Registered now: no more attempts.

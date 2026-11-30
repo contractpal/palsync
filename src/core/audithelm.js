@@ -152,8 +152,58 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
         triage: (clientId, opts) => triage(call, clientId, opts),
         strikingDistance: (clientId, opts) => strikingDistance(call, clientId, opts),
         updateFinding: args => updateFinding(call, args),
-        recheck: clientId => recheck(call, clientId)
+        recheck: clientId => recheck(call, clientId),
+        linkChecks: (clientId, opts) => linkChecks(call, clientId, opts),
+        pageFacts: (clientId, opts) => pageFacts(call, clientId, opts),
+        requirements: reqIds => requirements(call, reqIds)
     };
+}
+
+// The fix-data actions (getLinkChecks, getPageFacts, getRequirements) are newer than some deployed
+// AuditHelm pals. There, unknown_action means the pal must be updated, so say that.
+async function newAction(call, action, params) {
+    try {
+        return await call(action, params);
+    } catch (e) {
+        if (e && e.code === "unknown_action") {
+            throw new AuditHelmError("unknown_action", "AuditHelm does not support " + action + " (unknown_action). Update the deployed AuditHelm pal to a version that has this action.", { action, status: e.status });
+        }
+        throw e;
+    }
+}
+
+// A link row is broken when its state is not OK-like or its HTTP status is 400 or more.
+const OK_LINK_STATES = ["ok", "healthy", "pass", "passed", "success"];
+
+function isBrokenLink(row) {
+    const state = String(row && row.state != null ? row.state : "").trim().toLowerCase();
+    return !OK_LINK_STATES.includes(state) || num(row && row.statusCode) >= 400;
+}
+
+async function linkChecks(call, clientId, { brokenOnly = true } = {}) {
+    const res = await newAction(call, "getLinkChecks", { clientId: idParam(clientId, "clientId") });
+    const links = Array.isArray(res.links) ? res.links : [];
+    const shown = brokenOnly ? links.filter(isBrokenLink) : links;
+    return Object.assign({}, res, { count: shown.length, totalLinks: links.length, brokenOnly: !!brokenOnly, links: shown });
+}
+
+function sameUrl(a, b) {
+    const strip = u => String(u == null ? "" : u).trim().replace(/\/+$/, "");
+    return strip(a) === strip(b);
+}
+
+async function pageFacts(call, clientId, { url } = {}) {
+    const res = await newAction(call, "getPageFacts", { clientId: idParam(clientId, "clientId") });
+    const pages = Array.isArray(res.pages) ? res.pages : [];
+    if (url == null || String(url).trim() === "") return res;
+    const shown = pages.filter(p => sameUrl(p.pageUrl, url));
+    return Object.assign({}, res, { count: shown.length, url: String(url), pages: shown });
+}
+
+async function requirements(call, reqIds) {
+    const list = (Array.isArray(reqIds) ? reqIds : String(reqIds == null ? "" : reqIds).split(","))
+        .map(id => String(id).trim()).filter(Boolean);
+    return newAction(call, "getRequirements", list.length ? { reqIds: list.join(",") } : {});
 }
 
 // api.js reads ids as text; send a clean integer string and refuse anything else locally.

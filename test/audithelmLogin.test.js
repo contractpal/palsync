@@ -287,7 +287,7 @@ test("status --json reports sources, endpoint and the linked client, never a sec
 test("CLI: a missing clientId uses the linked one; with no link it is invalid_input naming link", async () => {
     const ws = tmpWorkspace();
     credentials.writeLink(ws, { clientId: 7, host: "example.com" });
-    for (const sub of ["crawl-pages", "dataforseo", "recheck", "striking-distance", "triage"]) {
+    for (const sub of ["crawl-pages", "dataforseo", "recheck", "striking-distance", "triage", "link-checks", "page-facts"]) {
         const fetchImpl = fakeFetch({ getSearchConsole: { body: { ok: true, searchConsole: null } } });
         const r = await cli([sub, "--json", "--dir", ws], { env: ENV, fetchImpl, keychain: fakeKeychain() });
         assert.equal(r.code, 0, sub + ": " + r.stderr + r.stdout);
@@ -310,7 +310,7 @@ test("MCP tools: a missing clientId uses the workspace link; with none it is inv
     const { createClient } = require("../src/core/audithelm");
     const ws = tmpWorkspace();
     credentials.writeLink(ws, { clientId: 5, host: "example.com" });
-    for (const name of ["audithelm_triage", "audithelm_striking_distance", "audithelm_crawl_pages", "audithelm_dataforseo", "audithelm_recheck"]) {
+    for (const name of ["audithelm_triage", "audithelm_striking_distance", "audithelm_crawl_pages", "audithelm_dataforseo", "audithelm_recheck", "audithelm_link_checks", "audithelm_page_facts"]) {
         const fetchImpl = fakeFetch({ getSearchConsole: { body: { ok: true, searchConsole: null } } });
         const client = createClient({ config: audithelmConfig(ENV), fetchImpl });
         const tool = AUDITHELM_TOOLS.find(t => t.name === name);

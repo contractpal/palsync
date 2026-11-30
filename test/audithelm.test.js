@@ -382,7 +382,7 @@ test("crawlPages and dataForSeo send the getCrawlPages and getDataForSeo actions
 
 // ---------------------------------------------------------------- MCP tools
 
-test("audithelmTools: none without the three env vars, seven when all three are set", () => {
+test("audithelmTools: none without the three env vars, ten when all three are set", () => {
     assert.deepEqual(audithelmTools({}, ENV_ONLY), []);
     assert.deepEqual(audithelmTools({ AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }, ENV_ONLY), []);
 
@@ -391,7 +391,10 @@ test("audithelmTools: none without the three env vars, seven when all three are 
         "audithelm_clients",
         "audithelm_crawl_pages",
         "audithelm_dataforseo",
+        "audithelm_link_checks",
+        "audithelm_page_facts",
         "audithelm_recheck",
+        "audithelm_requirements",
         "audithelm_striking_distance",
         "audithelm_triage",
         "audithelm_update_finding"
@@ -449,5 +452,5 @@ test("MCP server: audithelm_* tools are listed only when AuditHelm is configured
     }
     assert.deepStrictEqual(await listed({}), []);
     const configured = await listed({ AUDITHELM_CP_USER: "user", AUDITHELM_CP_PASS: "pass", AUDITHELM_API_KEY: "ahk_test" });
-    assert.equal(configured.length, 7);
+    assert.equal(configured.length, 10);
 });

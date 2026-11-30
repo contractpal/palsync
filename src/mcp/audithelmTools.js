@@ -84,7 +84,19 @@ const AUDITHELM_TOOLS = [
         "Queue a new paid check for a client. Returns state already_running (not an error) when one is in progress." + LINKED,
         clientIdShape,
         { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        (client, a) => client.recheck(a.clientId))
+        (client, a) => client.recheck(a.clientId)),
+    makeTool("audithelm_link_checks", "List broken links",
+        "Link checks of the latest check. brokenOnly (default true) keeps rows with a non-OK state or HTTP >= 400." + LINKED,
+        Object.assign({ brokenOnly: z.boolean().optional() }, clientIdShape), READ,
+        (client, a) => client.linkChecks(a.clientId, { brokenOnly: a.brokenOnly !== false })),
+    makeTool("audithelm_page_facts", "Read page facts",
+        "Per-page facts of the latest check (lang, viewport, headings, images, links, hreflang, entity, mixed content). url filters to one page." + LINKED,
+        Object.assign({ url: z.string().optional() }, clientIdShape), READ,
+        (client, a) => client.pageFacts(a.clientId, { url: a.url })),
+    makeTool("audithelm_requirements", "Read requirement details",
+        "Rule details (title, source, method, explanation, remediation hint). reqIds limits to those rules.",
+        { reqIds: z.array(z.string()).optional() }, READ,
+        (client, a) => client.requirements(a.reqIds))
 ];
 
 // options are passed to audithelmConfig (workspaceDir, and keychain/resolvePassword in tests).
