@@ -86,3 +86,6 @@ gui/build-info.json
 # end palsync transient artifacts
 /dev-notes/
 /dev-notes/
+
+# loopsync run state (receipts, logs, worktrees)
+.loopsync/
