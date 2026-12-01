@@ -130,15 +130,20 @@ function row(wallTimeMs) {
     return { experiment: { startMarker: "2026-08-05 17:45:34.0", trajectory: { wallTimeMs } } };
 }
 
+// The marker is local wall-clock time (see markerToDate), so usage timestamps are derived from it rather
+// than hard-coded in UTC — hard-coded UTC only holds in the author's timezone and fails on a UTC CI runner.
+const MARKER = "2026-08-05 17:45:34.0";
+const atOffset = (ms) => new Date(markerToDate(MARKER).getTime() + ms).toISOString();
+
 test("window guard accepts usage inside the arm and rejects a resumed session", () => {
-    const stats = { firstUsageAt: "2026-08-05T23:45:54.000Z", lastUsageAt: "2026-08-05T23:47:59.000Z" };
+    const stats = { firstUsageAt: atOffset(20000), lastUsageAt: atOffset(20000 + 125000) };
     const ok = assertWindow(row(115531), stats);
     assert.equal(ok.markerToFirstMs, 20000);
     assert.throws(() => assertWindow(row(5000), stats), /usage window .* exceeds wall time/);
 });
 
 test("window guard rejects usage recorded before the arm's server marker", () => {
-    const stats = { firstUsageAt: "2026-08-05T23:40:00.000Z", lastUsageAt: "2026-08-05T23:40:10.000Z" };
+    const stats = { firstUsageAt: atOffset(-5 * 60000), lastUsageAt: atOffset(-5 * 60000 + 10000) };
     assert.throws(() => assertWindow(row(115531), stats), /precedes the arm's server marker/);
 });
 
