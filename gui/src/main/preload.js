@@ -47,6 +47,25 @@ contextBridge.exposeInMainWorld("palsyncGui", {
 
     listAgents: () => ipcRenderer.invoke("agents:list"),
 
+    // One-time codes (OTP). Agent start asks in the tab's own terminal (console.otpCheck/otpLogin);
+    // the modal below is only the fallback for Chip-initiated calls made while an agent owns the
+    // terminal (ribbon/tunnel/debug on an expired session, the keepalive). The main process raises
+    // otp:prompt; the renderer's single OtpPromptModal answers with otp.submit / otp.cancel.
+    otp: {
+        submit: (id, code) => ipcRenderer.invoke("otp:submit", { id, code }),
+        cancel: (id) => ipcRenderer.invoke("otp:cancel", id),
+        onPrompt: (callback) => {
+            const listener = (event, prompt) => callback(prompt);
+            ipcRenderer.on("otp:prompt", listener);
+            return () => ipcRenderer.removeListener("otp:prompt", listener);
+        },
+        onClose: (callback) => {
+            const listener = (event, payload) => callback(payload);
+            ipcRenderer.on("otp:close", listener);
+            return () => ipcRenderer.removeListener("otp:close", listener);
+        }
+    },
+
     cloud: {
         listClouds: () => ipcRenderer.invoke("cloud:list"),
         knownAccounts: (cloudUrl) => ipcRenderer.invoke("cloud:knownAccounts", cloudUrl),
@@ -54,11 +73,15 @@ contextBridge.exposeInMainWorld("palsyncGui", {
         listTestAccounts: (url) => ipcRenderer.invoke("cloud:testAccounts:list", { url }),
         saveTestAccount: (url, alias, username, password) => ipcRenderer.invoke("cloud:testAccounts:save", { url, alias, username, password }),
         deleteTestAccount: (url, alias) => ipcRenderer.invoke("cloud:testAccounts:delete", { url, alias }),
-        addCloud: (url, name) => ipcRenderer.invoke("cloud:add", { url, name }),
-        deleteCloud: (url) => ipcRenderer.invoke("cloud:delete", url),
-        renameCloud: (url, name) => ipcRenderer.invoke("cloud:rename", { url, name }),
-        tryAutoLogin: (cloudUrl) => ipcRenderer.invoke("cloud:tryAutoLogin", cloudUrl),
-        authenticate: (cloudUrl, username, password, cloudName) => ipcRenderer.invoke("cloud:authenticate", { cloudUrl, username, password, cloudName }),
+        addCloud: (url, name, username) => ipcRenderer.invoke("cloud:add", { url, name, username }),
+        deleteCloud: (key) => ipcRenderer.invoke("cloud:delete", key),
+        renameCloud: (key, name) => ipcRenderer.invoke("cloud:rename", { key, name }),
+        tryAutoLogin: (cloudUrl, username) => ipcRenderer.invoke("cloud:tryAutoLogin", { cloudUrl, username }),
+        authenticate: (cloudUrl, username, password, cloudName, otp, otpCode) => ipcRenderer.invoke("cloud:authenticate", { cloudUrl, username, password, cloudName, otp, otpCode }),
+        otpLogin: (cloudUrl, username, code) => ipcRenderer.invoke("cloud:otpLogin", { cloudUrl, username, code }),
+        accountsOtp: (cloudUrl) => ipcRenderer.invoke("cloud:accountsOtp", cloudUrl),
+        addAccount: (cloudUrl, name, username, otp) => ipcRenderer.invoke("cloud:addAccount", { cloudUrl, name, username, otp }),
+        setOtp: (cloudUrl, username, on) => ipcRenderer.invoke("cloud:setOtp", { cloudUrl, username, on }),
         listProfiles: () => ipcRenderer.invoke("cloud:listProfiles"),
         listGroups: (profileId) => ipcRenderer.invoke("cloud:listGroups", profileId),
         checkFolder: (name) => ipcRenderer.invoke("cloud:checkFolder", name),
@@ -132,6 +155,8 @@ contextBridge.exposeInMainWorld("palsyncGui", {
     },
 
     startConsole: (palId, agentId, cwd, cols, rows) => ipcRenderer.invoke("console:start", { palId, agentId, cwd, cols, rows }),
+    otpCheckForConsole: (cwd) => ipcRenderer.invoke("console:otpCheck", cwd),
+    otpLoginForConsole: (cwd, code) => ipcRenderer.invoke("console:otpLogin", { cwd, code }),
     writeToConsole: (palId, data) => ipcRenderer.send("console:write", { palId, data }),
     resizeConsole: (palId, cols, rows) => ipcRenderer.send("console:resize", { palId, cols, rows }),
     killConsole: (palId) => ipcRenderer.invoke("console:kill", palId),

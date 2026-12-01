@@ -11,6 +11,11 @@ import ImagesPanel from "./ImagesPanel.jsx";
 // session would otherwise grow debugLog forever. Oldest chunks drop off first.
 const DEBUG_LOG_MAX = 50;
 
+// Control characters + ANSI colour, built from char codes so the source carries no escape sequences.
+const ESC = String.fromCharCode(27), BS = String.fromCharCode(8), LF = String.fromCharCode(10), CR = String.fromCharCode(13);
+const ETX = String.fromCharCode(3), DEL = String.fromCharCode(127), CRLF = CR + LF;
+const ansi = (code, text) => ESC + "[" + code + "m" + text + ESC + "[0m";
+
 // One real terminal per pal tab, lazily connected to its agent CLI on first mount (i.e. first
 // time this tab becomes active) — not eagerly for every tab in the workspace.
 export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunningChange }) {
@@ -18,6 +23,9 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
     const termRef = useRef(null);
     const fitRef = useRef(null);
     const startedRef = useRef(false);
+    // While non-null the terminal is collecting a one-time code ("OTP Code Required:") instead of
+    // forwarding keystrokes to the agent: { buf, resolve }. No agent runs yet at that point.
+    const otpInputRef = useRef(null);
     const [agentId, setAgentId] = useState(pal.agentId || null);
     const [needsAgentPick, setNeedsAgentPick] = useState(false);
     // "debug" | "stats" | "images" | null — mutually exclusive, sharing the one resizable side pane.
@@ -126,7 +134,20 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
             startedRef.current = false;
             setRunning(false);
         });
-        term.onData(data => window.palsyncGui.writeToConsole(pal.cloudPalId + ":" + pal.path, data));
+        term.onData(data => {
+            const otp = otpInputRef.current;
+            if (!otp) { window.palsyncGui.writeToConsole(pal.cloudPalId + ":" + pal.path, data); return; }
+            // Collecting a one-time code locally: digits, Backspace, Enter (submit), Ctrl+C (cancel).
+            // Pasted text arrives as one chunk, so walk it a character at a time.
+            for (const ch of data) {
+                if (ch >= "0" && ch <= "9" && otp.buf.length < 10) { otp.buf += ch; term.write(ch); }
+                else if ((ch === DEL || ch === BS) && otp.buf.length) { otp.buf = otp.buf.slice(0, -1); term.write(BS + " " + BS); }
+                else if (ch === CR || ch === LF) {
+                    if (otp.buf.length >= 4) { otpInputRef.current = null; term.write(CRLF); otp.resolve(otp.buf); return; }
+                }
+                else if (ch === ETX) { otpInputRef.current = null; term.write("^C" + CRLF); otp.resolve(null); return; }
+            }
+        });
 
         // fit.fit() must run only once (a) the container has its final flex-computed size and
         // (b) the actual terminal font has loaded — fitting against the fallback font's metrics
@@ -156,6 +177,40 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
         };
     }, []);
 
+    // Asks "OTP Code Required:" in this tab's own terminal and resolves with the digits typed (Enter),
+    // or null (Ctrl+C). Safe because no agent is running in the pty yet.
+    function promptOtpInTerminal() {
+        return new Promise(resolve => {
+            termRef.current.write(CRLF + ansi(33, "OTP Code Required:") + " ");
+            otpInputRef.current = { buf: "", resolve };
+        });
+    }
+
+    // Before the agent starts: if this pal's cloud (or account) needs a one-time code and there's no live
+    // session, ask for it in the terminal and sign in. Two tries at most — every wrong code counts toward
+    // an account lockout. Resolves true when the agent may start.
+    async function ensureOtpSession() {
+        const chk = await window.palsyncGui.otpCheckForConsole(pal.path);
+        if (!chk || !chk.needed) return true;
+        const term = termRef.current;
+        term.write(CRLF + ansi(90, chk.username + " @ " + chk.cloudUrl + " needs a one-time code (Enter to submit, Ctrl+C to cancel)."));
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const code = await promptOtpInTerminal();
+            if (code === null) {
+                setStartError("OTP Code Required: cancelled. Choose an agent to try again.");
+                return false;
+            }
+            const r = await window.palsyncGui.otpLoginForConsole(pal.path, code);
+            if (r && r.ok) { term.write(ansi(32, "Signed in.") + CRLF); return true; }
+            const firstLine = r && r.error ? String(r.error).split(LF)[0] : "Sign-in failed.";
+            term.write(ansi(31, firstLine) + CRLF);
+            if (!(r && r.rejected)) break;   // not a rejected code (no saved password, offline): retrying won't help
+            if (attempt < 2) term.write(ansi(90, "Wait for the next code, then try once more."));
+        }
+        setStartError("OTP Code Required: sign-in failed. Stopped so the account isn't locked out — wait for a fresh code, then choose an agent to try again.");
+        return false;
+    }
+
     useEffect(() => {
         // Wait for the picker to actually be dismissed (Open clicked) before starting — agentId
         // gets seeded to a default the moment `agents` populates (see above), which would
@@ -175,7 +230,7 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
             // that default, uncorrected until a later resize, is what actually caused the garbled
             // input-box wrapping (resizing "fixed" it only because a resize is what finally sent
             // the correct size to the pty in the first place).
-            window.palsyncGui.startConsole(pal.cloudPalId + ":" + pal.path, agentId, pal.path, termRef.current && termRef.current.cols, termRef.current && termRef.current.rows)
+            const launch = () => window.palsyncGui.startConsole(pal.cloudPalId + ":" + pal.path, agentId, pal.path, termRef.current && termRef.current.cols, termRef.current && termRef.current.rows)
                 .then(res => {
                     if (res && res.error) {
                         setStartError(res.error);
@@ -188,6 +243,10 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
                     setStartError((err && err.message) || String(err));
                     startedRef.current = false;
                 });
+            // startedRef stays true through the OTP prompt so this effect can't fire twice.
+            ensureOtpSession()
+                .then(ok => { if (ok) return launch(); startedRef.current = false; })
+                .catch(err => { setStartError((err && err.message) || String(err)); startedRef.current = false; });
             if (agentId !== pal.agentId && onAgentChosen) onAgentChosen(agentId);
         }
     }, [active, agentId, needsAgentPick, termReady]);

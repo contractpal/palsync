@@ -5,6 +5,7 @@ import DependencyCheckModal from "./components/DependencyCheckModal.jsx";
 import AboutModal from "./components/AboutModal.jsx";
 import SettingsModal from "./components/SettingsModal.jsx";
 import BrowsersSettingsModal from "./components/BrowsersSettingsModal.jsx";
+import OtpPromptModal from "./components/OtpPromptModal.jsx";
 import ClipboardButton from "./components/ClipboardButton.jsx";
 import ValidationToggle from "./components/ValidationToggle.jsx";
 
@@ -17,6 +18,15 @@ export default function App() {
     const [showAbout, setShowAbout] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showBrowsers, setShowBrowsers] = useState(false);
+
+    // One-time-code prompt, raised by the main process (agent start, expired session, keepalive,
+    // Manage clouds). One account at a time; the main process dedupes asks for the same account.
+    const [otpPrompts, setOtpPrompts] = useState([]);
+    useEffect(() => {
+        const offPrompt = window.palsyncGui.otp.onPrompt(p => setOtpPrompts(prev => prev.some(x => x.id === p.id) ? prev : [...prev, p]));
+        const offClose = window.palsyncGui.otp.onClose(({ id }) => setOtpPrompts(prev => prev.filter(x => x.id !== id)));
+        return () => { offPrompt(); offClose(); };
+    }, []);
 
     useEffect(() => {
         return window.palsyncGui.onOpenDependencyCheck(() => setShowDepsCheck(true));
@@ -103,6 +113,10 @@ export default function App() {
             {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
             {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
             {showBrowsers && <BrowsersSettingsModal onClose={() => setShowBrowsers(false)} />}
+            {otpPrompts.length > 0 && (
+                <OtpPromptModal key={otpPrompts[0].id} prompt={otpPrompts[0]}
+                    onDone={() => setOtpPrompts(prev => prev.filter(x => x.id !== otpPrompts[0].id))} />
+            )}
         </div>
     );
 }

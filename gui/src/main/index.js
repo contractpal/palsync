@@ -50,8 +50,35 @@ const workflowList = require("./workflowList");
 const palsyncSync = require("./palsyncSync");
 const webServicesWorkflow = require("./webServicesWorkflow");
 
+const otp = require("./otp");
+const palsyncfile = require("palsync/src/core/palsyncfile");
+
 const isDev = !app.isPackaged;
 let mainWindow = null;
+// One-time-code prompts surface in the main window from anywhere in the main process.
+otp.init({
+    send: (channel, payload) => { if (mainWindow) mainWindow.webContents.send(channel, payload); },
+    focus: () => {
+        if (!mainWindow) return;
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+    }
+});
+// palId -> working dir of each agent console started this run (filtered by ptyManager.isRunning
+// when read), so the OTP keepalive knows which cloud/account sessions agents are relying on.
+const consoleCwds = new Map();
+async function runningOtpAccounts() {
+    const out = [];
+    for (const [palId, cwd] of consoleCwds) {
+        if (!ptyManager.isRunning(palId)) continue;
+        try {
+            const rec = await palsyncfile.read(cwd);
+            if (rec && rec.cloudUrl && rec.username) out.push({ cloudUrl: rec.cloudUrl, username: rec.username });
+        } catch (e) { /* unreadable record: skip */ }
+    }
+    return out;
+}
 let currentWorkspacePath = null;
 let currentWorkspace = null;
 
@@ -471,33 +498,79 @@ ipcMain.handle("cloud:testAccounts:delete", testAccountIpc(({ url, alias }) => (
 
 ipcMain.handle("cloud:listCustom", () => cloudWizard.listCustomClouds());
 
-ipcMain.handle("cloud:add", (event, { url, name }) => {
-    try { cloudWizard.addCloud(url, name); return { ok: true }; }
+ipcMain.handle("cloud:add", (event, { url, name, username }) => {
+    try { cloudWizard.addCloud(url, name, username); return { ok: true }; }
     catch (e) { return { error: e && e.message ? e.message : String(e) }; }
 });
 
-ipcMain.handle("cloud:delete", (event, url) => {
-    try { cloudWizard.deleteCloud(url); return { ok: true }; }
+ipcMain.handle("cloud:delete", (event, key) => {
+    try { cloudWizard.deleteCloud(key); return { ok: true }; }
     catch (e) { return { error: e && e.message ? e.message : String(e) }; }
 });
 
-ipcMain.handle("cloud:rename", (event, { url, name }) => {
-    try { cloudWizard.renameCloud(url, name); return { ok: true }; }
+ipcMain.handle("cloud:rename", (event, { key, name }) => {
+    try { cloudWizard.renameCloud(key, name); return { ok: true }; }
     catch (e) { return { error: e && e.message ? e.message : String(e) }; }
 });
 
-ipcMain.handle("cloud:tryAutoLogin", async (event, cloudUrl) => {
-    const result = await cloudWizard.tryAutoLogin(cloudUrl);
+ipcMain.handle("cloud:tryAutoLogin", async (event, { cloudUrl, username }) => {
+    const result = await cloudWizard.tryAutoLogin(cloudUrl, username);
+    if (result && result.needsOtp) return { ok: false, needsOtp: true, username: result.username };
     return result ? { ok: true, ...result } : { ok: false };
 });
 
-ipcMain.handle("cloud:authenticate", async (event, { cloudUrl, username, password, cloudName }) => {
+ipcMain.handle("cloud:authenticate", async (event, { cloudUrl, username, password, cloudName, otp: otpDeclared, otpCode }) => {
     try {
-        const result = await cloudWizard.authenticate(cloudUrl, username, password, cloudName);
+        const result = await cloudWizard.authenticate(cloudUrl, username, password, cloudName, { otp: !!otpDeclared, otpCode });
+        return { ok: true, ...result };
+    } catch (e) {
+        if (e && e.code === "OTP_REQUIRED") return { needsOtp: true };
+        return { error: e && e.message ? e.message : String(e) };
+    }
+});
+
+// Wizard "enter your code" step for an account whose password is already saved.
+ipcMain.handle("cloud:otpLogin", async (event, { cloudUrl, username, code }) => {
+    try {
+        const result = await cloudWizard.otpLogin(cloudUrl, username, code);
         return { ok: true, ...result };
     } catch (e) {
         return { error: e && e.message ? e.message : String(e) };
     }
+});
+
+// ---- IPC: one-time codes (OTP) ----
+// The global prompt (OtpPromptModal) answers through otp:submit / otp:cancel; main-process callers
+// raise it with otp.requestLogin. See otp.js for the lockout rules.
+ipcMain.handle("otp:submit", (event, { id, code }) => otp.submit(id, code));
+ipcMain.handle("otp:cancel", (event, id) => otp.cancel(id));
+// Manage clouds' "Requires OTP" checkbox — the cloud setting both Chip and palsync read.
+ipcMain.handle("cloud:setOtp", (event, { cloudUrl, username, on }) => {
+    try { cloudWizard.setCloudOtp(cloudUrl, username, on); return { ok: true }; }
+    catch (e) { return { error: e && e.message ? e.message : String(e) }; }
+});
+
+ipcMain.handle("cloud:accountsOtp", (event, cloudUrl) => cloudWizard.listAccountOtp(cloudUrl));
+ipcMain.handle("cloud:addAccount", (event, { cloudUrl, name, username, otp }) => {
+    try { cloudWizard.addAccount(cloudUrl, name, username, otp); return { ok: true }; }
+    catch (e) { return { error: e && e.message ? e.message : String(e) }; }
+});
+
+// A pal tab asks, before starting its agent, whether the terminal must first prompt "OTP Code
+// Required:" (cloud set to require OTP, or this account known to — and no live session yet).
+ipcMain.handle("console:otpCheck", async (event, cwd) => {
+    try {
+        const rec = await palsyncfile.read(cwd);
+        if (!rec || !rec.cloudUrl || !rec.username) return { needed: false };
+        const st = otp.otpState(rec.cloudUrl, rec.username);
+        return { needed: !!(st.otp && !st.live), cloudUrl: rec.cloudUrl, username: rec.username };
+    } catch (e) { return { needed: false }; }
+});
+ipcMain.handle("console:otpLogin", async (event, { cwd, code }) => {
+    try {
+        const rec = await palsyncfile.read(cwd);
+        return await otp.loginWithCode(rec.cloudUrl, rec.username, code);
+    } catch (e) { return { ok: false, error: e && e.message ? e.message : String(e) }; }
 });
 
 ipcMain.handle("cloud:listProfiles", async () => {
@@ -752,6 +825,17 @@ ipcMain.handle("console:start", async (event, { palId, agentId, cwd, cols, rows 
         }
     }
 
+    // OTP: the tab's terminal prompts "OTP Code Required:" BEFORE asking for this (ConsoleTab calls
+    // console:otpCheck / console:otpLogin first). Defense in depth only: if it somehow didn't, refuse
+    // rather than start an agent that could only fail on its first call.
+    try {
+        const rec = await palsyncfile.read(cwd);
+        if (rec && rec.cloudUrl && rec.username) {
+            const st = otp.otpState(rec.cloudUrl, rec.username);
+            if (st.otp && !st.live) return { error: "OTP Code Required: reopen this tab and enter your one-time code when asked." };
+        }
+    } catch (e) { /* unreadable record: let the normal launch path report it */ }
+
     const chipSessionId = await ensurePalSessionId(cwd);
     try {
         await agentLaunch.ensureMcpRegistered(agentId, cwd, chipSessionId);
@@ -778,6 +862,7 @@ ipcMain.handle("console:start", async (event, { palId, agentId, cwd, cols, rows 
             data => { if (mainWindow) mainWindow.webContents.send("console:data:" + palId, data); },
             exitCode => { if (mainWindow) mainWindow.webContents.send("console:exit:" + palId, exitCode); }
         );
+        consoleCwds.set(palId, cwd);
     } catch (e) {
         // A spawn failure here (agent.command not actually resolvable at exec time, even if the
         // picker's own PATH check found it a moment ago) used to throw straight out of this IPC
@@ -807,7 +892,7 @@ app.on("second-instance", () => {
     mainWindow.focus();
 });
 
-app.whenReady().then(() => { buildMenu(); createWindow(); });
+app.whenReady().then(() => { buildMenu(); createWindow(); otp.startKeepalive(runningOtpAccounts); });
 
 app.on("window-all-closed", () => {
     ptyManager.killAll();

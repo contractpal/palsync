@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import CheckoutChecklist from "./CheckoutChecklist.jsx";
+import { OtpToggleFields, OtpCachedStep } from "./OtpLoginParts.jsx";
 
 // Mirrors CreatePalWizard's cloud -> login -> profile steps, then diverges: a single group
 // (matches the CLI's "open existing" flow, unlike create's multi-select), then a pal list to
@@ -17,6 +18,11 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
 
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [otpDeclared, setOtpDeclared] = useState(false);   // human says this account uses a one-time code
+    const [otpCode, setOtpCode] = useState("");
+    // Accounts on the picked cloud (saved logins + accounts added in Manage clouds). More than one -> the
+    // "account" step asks which to use before logging in.
+    const [accountChoices, setAccountChoices] = useState([]);
 
     const [profiles, setProfiles] = useState([]);
     const [profile, setProfile] = useState(null);
@@ -47,19 +53,31 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
         });
     }, [step]);
 
-    async function pickCloud(url, cloudName) {
+    async function pickCloud(url, cloudName, entryUsername) {
         setError(null);
         setCloudUrl(url);
         setPendingCloudName(cloudName || "");
+        // The entry's account setting (Manage clouds -> Requires OTP) decides whether the login form asks for a code.
+        const knownCloud = clouds.find(c => c.key === (entryUsername ? url + "|" + entryUsername : url));
+        setOtpDeclared(!!(knownCloud && knownCloud.otp));
         setBusy(true);
         try {
-            const auto = await window.palsyncGui.cloud.tryAutoLogin(url);
+            if (!entryUsername) {
+                const accts = await window.palsyncGui.cloud.accountsOtp(url);
+                if (accts.length > 1) { setAccountChoices(accts); setStep("account"); return; }
+            }
+            const auto = await window.palsyncGui.cloud.tryAutoLogin(url, entryUsername);
             if (auto.ok) {
                 setUsername(auto.username);
                 await goToProfiles();
+            } else if (auto.needsOtp) {
+                // Saved OTP account, no live session: ask for just the code (password is cached).
+                setUsername(auto.username);
+                setStep("otp");
             } else {
                 const cached = await window.palsyncGui.cloud.knownAccounts(url);
-                if (cached.length === 1) setUsername(cached[0]);
+                if (entryUsername) setUsername(entryUsername);        // a user-bound entry names its account
+                else if (cached.length === 1) setUsername(cached[0]);
                 setStep("login");
             }
         } catch (e) {
@@ -78,12 +96,28 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
         await pickCloud(url, cloudName);
     }
 
+    // Picked an account on the "account" step: continue exactly as if that account's entry was chosen.
+    async function chooseAccount(account) {
+        await pickCloud(cloudUrl, pendingCloudName, account.username);
+        setOtpDeclared(!!account.otp);   // prefill the login form's OTP checkbox from the account's own flag
+    }
+
+    function useDifferentAccount() {
+        setError(null);
+        setUsername("");
+        setPassword("");
+        setOtpDeclared(false);
+        setStep("login");
+    }
+
     async function submitLogin() {
         setError(null);
         setBusy(true);
         try {
-            const result = await window.palsyncGui.cloud.authenticate(cloudUrl, username, password, pendingCloudName);
-            if (result.error) { setError(result.error); return; }
+            const result = await window.palsyncGui.cloud.authenticate(cloudUrl, username, password, pendingCloudName, otpDeclared, otpCode);
+            if (result.error) { setError(result.error); setOtpCode(""); return; }
+            if (result.needsOtp) { setError("This account needs a one-time code — enter the current code."); return; }
+            setOtpCode("");
             setClouds(await window.palsyncGui.cloud.listClouds());
             await goToProfiles();
         } catch (e) {
@@ -203,8 +237,8 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
                         <p className="wizard-title">Choose a cloud</p>
                         <div className="wizard-list">
                             {clouds.map(c => (
-                                <button key={c.url} onClick={() => pickCloud(c.url)} disabled={busy}>
-                                    {c.name} <span style={{ color: "var(--text-faint)" }}>— {c.url}</span>
+                                <button key={c.key} onClick={() => pickCloud(c.url, undefined, c.username)} disabled={busy}>
+                                    {c.name} <span style={{ color: "var(--text-faint)" }}>— {c.url}{c.username ? " — " + c.username : ""}</span>
                                 </button>
                             ))}
                         </div>
@@ -233,6 +267,21 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
                     </>
                 )}
 
+                {step === "account" && (
+                    <>
+                        <button className="wizard-back" onClick={() => setStep("cloud")}>← Choose a different cloud</button>
+                        <h3>Which account on {cloudUrl}?</h3>
+                        <div className="wizard-list">
+                            {accountChoices.map(a => (
+                                <button key={a.username} onClick={() => chooseAccount(a)} disabled={busy}>
+                                    {a.username}{a.otp && <span style={{ color: "var(--text-faint)" }}> — one-time code</span>}
+                                </button>
+                            ))}
+                            <button onClick={useDifferentAccount} disabled={busy}>Use a different account…</button>
+                        </div>
+                    </>
+                )}
+
                 {step === "login" && (
                     <>
                         <button className="wizard-back" onClick={() => setStep("cloud")}>← Choose a different cloud</button>
@@ -246,13 +295,20 @@ export default function OpenFromCloudWizard({ onOpened, onClose }) {
                             <input type="password" value={password} onChange={e => setPassword(e.target.value)}
                                 onKeyDown={e => { if (e.key === "Enter") submitLogin(); }} />
                         </div>
+                        <OtpToggleFields checked={otpDeclared} onChecked={setOtpDeclared} code={otpCode} onCode={setOtpCode} onEnter={submitLogin} />
                         <div className="modal-actions">
                             <button className="btn" onClick={onClose}>Cancel</button>
-                            <button className="btn btn-primary" onClick={submitLogin} disabled={busy || !username || !password}>
+                            <button className="btn btn-primary" onClick={submitLogin}
+                                disabled={busy || !username || !password || (otpDeclared && otpCode.length < 4)}>
                                 {busy ? "Logging in…" : "Log In"}
                             </button>
                         </div>
                     </>
+                )}
+
+                {step === "otp" && (
+                    <OtpCachedStep cloudUrl={cloudUrl} username={username} onSuccess={goToProfiles}
+                        onBack={() => setStep("cloud")} onClose={onClose} />
                 )}
 
                 {step === "profile" && (

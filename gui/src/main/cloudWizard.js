@@ -2,7 +2,7 @@
 // Backing logic for the "Create new pal" wizard: cloud -> login -> profile -> groups -> details.
 // Reuses palsync's own session/API/orchestration code rather than reimplementing any of it —
 // see gui/BUILD.md's sibling design notes / the plan this was built from for the full trace.
-const { authenticate } = require("palsync/src/core/session");
+const { authenticate, setOtpAccount } = require("palsync/src/core/session");
 const { resolvePassword } = require("palsync/src/auth/credentialStore");
 const keychain = require("palsync/src/platform/keychain");
 const testAccounts = require("palsync/src/platform/testAccounts");
@@ -35,22 +35,41 @@ function getNameOverrides() {
     return config.get("cloudNameOverrides", {});
 }
 
-function listClouds() {
-    const overrides = getNameOverrides();
-    return getClouds().map(c => overrides[c.url] ? Object.assign({}, c, { name: overrides[c.url] }) : c);
+// A cloud ENTRY is a name + URL, optionally bound to a username — so one URL can appear several times,
+// once per account (e.g. "Test VM 1" for your own login and "Test VM 1 (claude)" for another). Entries
+// are told apart by key: the URL alone, or "<url>|<username>" for a user-bound entry. Credentials and
+// OTP sessions are already keyed by (url, username) underneath, so entries on one URL never collide.
+const entryKey = (c) => (c.username ? c.url + "|" + c.username : c.url);
+
+function accountFlagged(url, username) {
+    try { return !!keychain.getOtpRecord(url, username).otp; } catch (e) { return false; }
 }
 
-function renameCloud(url, name) {
+function listClouds() {
+    const overrides = getNameOverrides();
+    return getClouds().map(c => {
+        const key = entryKey(c);
+        const entry = Object.assign({}, c, { key, name: overrides[key] || c.name });
+        // OTP is per ACCOUNT: only a user-bound entry has a flag to show.
+        entry.otp = c.username ? accountFlagged(c.url, c.username) : false;
+        return entry;
+    });
+}
+
+function renameCloud(key, name) {
     if (!name || !name.trim()) return;
     const overrides = getNameOverrides();
-    overrides[url] = name.trim();
+    overrides[key] = name.trim();
     config.set("cloudNameOverrides", overrides);
 }
 
 // Mirrors credentials.js's private addCustomCloud() — that function isn't exported, so this
 // re-implements its small persistence logic directly over the same "customClouds" config key
 // rather than widening palsync's own exports for one helper.
-function addCloud(url, displayName) {
+// username (optional) binds the entry to an account. opts.implicit: called as a side effect of a
+// successful login — skip when ANY entry already exists for the URL (don't add a plain duplicate next
+// to a user-bound entry); an explicit add (Manage clouds) only dedupes on url + username.
+function addCloud(url, displayName, username, opts) {
     if (!url || typeof url !== "string") return;
     url = url.trim();
     if (!url) return;
@@ -58,12 +77,14 @@ function addCloud(url, displayName) {
     if (!/^https?:\/\//i.test(url)) normalizedUrl = "https://" + url;
     try {
         const parsed = new URL(normalizedUrl);
-        const name = (displayName && displayName.trim()) || parsed.hostname || url;
-        const defaults = getClouds();
-        if (defaults.some(c => c.url === normalizedUrl)) return;
+        const user = (username || "").trim();
+        const known = getClouds();
+        const implicit = !!(opts && opts.implicit);
+        if (known.some(c => c.url === normalizedUrl && (implicit || (c.username || "") === user))) return;
+        const base = (displayName && displayName.trim()) || parsed.hostname || url;
+        const name = !(displayName && displayName.trim()) && user ? base + " (" + user + ")" : base;
         const custom = config.get("customClouds", []);
-        if (custom.some(c => c.url === normalizedUrl)) return;
-        custom.push({ name, url: normalizedUrl });
+        custom.push(user ? { name, url: normalizedUrl, username: user } : { name, url: normalizedUrl });
         config.set("customClouds", custom);
     } catch (e) {
         // ignore invalid URL
@@ -92,23 +113,40 @@ function deleteTestAccount(url, alias) { return testAccounts.deleteTestAccount(u
 // if it's a custom entry. Hardcoded default clouds (Cloudpiston, Nimblewire) have no list entry
 // to remove — deleting one just clears its cached credentials, so the next login there prompts
 // fresh again; the cloud itself still shows up (it's hardcoded), same as it always has.
-function deleteCloud(url) {
-    for (const username of knownAccountsForCloud(url)) {
-        try { keychain.deleteCredential(url, username); } catch (e) { /* best-effort */ }
+// key: an entry key (see entryKey). A user-bound entry removes only THAT account's saved login; a plain
+// entry clears the URL's saved logins except accounts another entry on the same URL is bound to. Test
+// accounts (keyed by URL) go only when the last entry on the URL is removed.
+function deleteCloud(key) {
+    const all = listClouds();
+    const entry = all.find(c => c.key === key);
+    const url = entry ? entry.url : key;
+    const username = entry ? entry.username : undefined;
+    const forget = (u) => {
+        try { keychain.deleteCredential(url, u); } catch (e) { /* best-effort */ }
+        try { keychain.deleteOtpRecord(url, u); } catch (e) { /* best-effort */ }
+    };
+    if (username) forget(username);
+    else {
+        const claimed = new Set(all.filter(c => c.url === url && c.username).map(c => c.username));
+        for (const u of knownAccountsForCloud(url)) { if (!claimed.has(u)) forget(u); }
     }
-    for (const alias of safeAliases(url)) { try { testAccounts.deleteTestAccount(url, alias); } catch (e) { /* best-effort */ } }
-    const custom = listCustomClouds().filter(c => c.url !== url);
+    const remaining = all.filter(c => c.key !== key && c.url === url);
+    if (!remaining.length) {
+        for (const alias of safeAliases(url)) { try { testAccounts.deleteTestAccount(url, alias); } catch (e) { /* best-effort */ } }
+    }
+    const custom = listCustomClouds().filter(c => !(c.url === url && (c.username || "") === (username || "")));
     config.set("customClouds", custom);
     const overrides = getNameOverrides();
-    if (overrides[url]) { delete overrides[url]; config.set("cloudNameOverrides", overrides); }
+    if (overrides[key]) { delete overrides[key]; config.set("cloudNameOverrides", overrides); }
 }
 
 // If exactly one cached account exists for this cloud and its password resolves (keychain or
 // env), log in silently with it so the wizard can skip the password form entirely. Returns
 // null (not an error) if there's nothing to auto-login with, or if the cached credential no
 // longer works — caller falls back to the normal username/password form either way.
-async function tryAutoLogin(cloudUrl) {
-    const usernames = knownAccountsForCloud(cloudUrl);
+async function tryAutoLogin(cloudUrl, entryUsername) {
+    // A user-bound entry names its account; a plain entry falls back to "the one saved account".
+    const usernames = entryUsername ? [entryUsername] : knownAccountsForCloud(cloudUrl);
     if (usernames.length !== 1) return null;
     const username = usernames[0];
     const { password } = resolvePassword(cloudUrl, username);
@@ -116,17 +154,59 @@ async function tryAutoLogin(cloudUrl) {
     try {
         return await doAuthenticate(cloudUrl, username, password);
     } catch (e) {
+        // OTP account with no live session: tell the wizard to show a code step (the password is
+        // already cached) instead of dropping to the full username/password form.
+        if (e && e.code === "OTP_REQUIRED") return { needsOtp: true, username };
         return null;
     }
 }
 
-async function doAuthenticate(cloudUrl, username, password, cloudName) {
-    const session = await authenticate(cloudUrl, username, password);
+// opts.otp: the human says THIS ACCOUNT requires a one-time code (flags the account, so nothing ever
+// tries a code-less password login — that counts toward lockout). opts.otpCode: the code.
+// Throws OTP_REQUIRED (no network call) when the account is flagged and has neither a live session nor a code.
+async function doAuthenticate(cloudUrl, username, password, cloudName, opts) {
+    const { otp, otpCode } = opts || {};
+    if (otp) setOtpAccount(cloudUrl, username, true);
+    const session = await authenticate(cloudUrl, username, password, otpCode ? { otpCode } : undefined);
     keychain.setCredential(cloudUrl, username, password);
-    addCloud(cloudUrl, cloudName);
+    addCloud(cloudUrl, cloudName, undefined, { implicit: true });
     currentSession = session;
     currentCloudUrl = cloudUrl;
     return { username, cloudUrl };
+}
+
+// Manage clouds' "Requires OTP" checkbox.
+// Every account on a URL with its OTP flag (for the URL's detail view in Manage clouds): accounts with
+// a saved login, plus accounts added there that haven't logged in yet.
+function listAccountOtp(cloudUrl) {
+    const names = new Set(knownAccountsForCloud(cloudUrl));
+    for (const c of getClouds()) { if (c.url === cloudUrl && c.username) names.add(c.username); }
+    return Array.from(names).sort((a, b) => a.localeCompare(b))
+        .map(username => ({ username, otp: accountFlagged(cloudUrl, username) }));
+}
+
+// "Add account" on a cloud's detail view: just a username and whether it needs a one-time code. Creates
+// the user-bound entry (so the account is listed and a wizard login prefills it) and sets its OTP flag.
+// The password is asked for at that account's first login.
+function addAccount(cloudUrl, displayName, username, otp) {
+    const user = String(username || "").trim();
+    if (!user) throw new Error("Enter a username.");
+    addCloud(cloudUrl, displayName, user);
+    if (otp) setOtpAccount(cloudUrl, user, true);
+}
+
+// OTP is per account (one URL can have an OTP account and a plain one), so it can only be set on an
+// entry bound to a username.
+function setCloudOtp(cloudUrl, username, on) {
+    if (!username) throw new Error("OTP is set per account — add an entry with a username for this URL.");
+    setOtpAccount(cloudUrl, username, !!on);
+}
+
+// Code-only login for an account whose password is already cached (the wizard's "otp" step).
+async function otpLogin(cloudUrl, username, otpCode) {
+    const { password } = resolvePassword(cloudUrl, username);
+    if (!password) throw new Error("No saved password for " + username + " @ " + cloudUrl + ".");
+    return doAuthenticate(cloudUrl, username, password, undefined, { otp: true, otpCode });
 }
 
 function requireSession() {
@@ -244,6 +324,6 @@ async function saveNewPal(workspaceDir) {
 
 module.exports = {
     listTestAccounts, saveTestAccount, deleteTestAccount,
-    listClouds, listCustomClouds, addCloud, deleteCloud, renameCloud, knownAccountsForCloud, authenticate: doAuthenticate, tryAutoLogin,
+    listClouds, listCustomClouds, addCloud, deleteCloud, renameCloud, knownAccountsForCloud, authenticate: doAuthenticate, otpLogin, setCloudOtp, listAccountOtp, addAccount, tryAutoLogin,
     listProfiles, listGroups, listPals, createPal, saveNewPal, searchTemplates, getTemplate, defaultWorkspaceDir, resolveAvailableDir, materialize
 };

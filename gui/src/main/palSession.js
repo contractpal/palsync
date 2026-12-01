@@ -4,7 +4,7 @@
 // fetch). Extracted out of testWorkflow.js once a second consumer needed it.
 const palsyncfile = require("palsync/src/core/palsyncfile");
 const { resolvePassword, credentialError } = require("palsync/src/auth/credentialStore");
-const { authenticate } = require("palsync/src/core/session");
+const { authenticateWithOtp } = require("./otp");
 
 // One authenticated session per pal folder, reused for the life of this Electron process —
 // NOT re-authenticated (Ping.do) on every ribbon click. This matters a lot for Debug's
@@ -18,7 +18,11 @@ const sessionCache = new Map();
 // shared apiManager.js clears session.password/userId on a 401, so a subsequent call using this
 // same session object would fail fast — check for that and refresh rather than trusting a
 // dead session forever.
+// An OTP session whose token died (402 -> otpToken cleared) is NOT usable: reusing it would throw
+// OTP_REQUIRED on every call. Rebuilding it goes through authenticateWithOtp, which adopts a token
+// another process stored or asks the human for a code (one shared prompt).
 function looksUsable(session) {
+    if (session && session.otpAccount && !session.otpToken) return false;
     return !!(session && session.password && session.userId);
 }
 
@@ -35,7 +39,7 @@ async function sessionForFolder(workspaceDir, chipSessionId) {
     if (!looksUsable(session)) {
         const { password } = resolvePassword(record.cloudUrl, record.username);
         if (!password) throw credentialError(record.cloudUrl, record.username);
-        session = await authenticate(record.cloudUrl, record.username, password);
+        session = await authenticateWithOtp(record.cloudUrl, record.username, password);
         sessionCache.set(workspaceDir, session);
     }
     session.chipSessionId = chipSessionId || null;
