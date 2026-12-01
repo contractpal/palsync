@@ -2,8 +2,21 @@
 // Chip's main-process OTP broker (gui/src/main/otp.js): one shared prompt per account, a two-wrong-
 // codes stop (each wrong code counts toward server lockout), the authenticate fallback, the
 // agent-start preflight, and the keepalive. palsync's session/credentialStore are stubbed.
-const { test, beforeEach, afterEach } = require("node:test");
+const { test, beforeEach, afterEach, after } = require("node:test");
 const assert = require("node:assert");
+const Module = require("node:module");
+const path = require("node:path");
+
+// gui/src/main/otp.js requires "palsync/..." (the GUI's `file:..` dependency). That link only exists
+// after `npm install` inside gui/, which CI's plain checkout doesn't do — so resolve "palsync/..." to
+// the repo root here, exactly as the link would.
+const ROOT = path.join(__dirname, "..");
+const realResolve = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+    if (typeof request === "string" && request.startsWith("palsync/")) request = path.join(ROOT, request.slice("palsync/".length));
+    return realResolve.call(this, request, ...rest);
+};
+after(() => { Module._resolveFilename = realResolve; });
 
 const sessionPath = require.resolve("../src/core/session");
 const credPath = require.resolve("../src/auth/credentialStore");
