@@ -7,9 +7,19 @@ const fs = require("fs");
 const path = require("path");
 const asar = require("@electron/asar");
 
+// Repo-root paths that must never ship inside the app, reachable through the `file:..` self-reference.
+// build.files' "!node_modules/palsync/..." excludes are NOT reliably honored for that dependency (see
+// afterPack.js), so this list is the enforcing layer: entries under these are skipped on extract and so
+// dropped when the archive is repacked. The loopsync entries (2026-12-01): .agents/skills/loopsync-* and
+// the .claude/skills/loopsync-* symlinks into it made statFile throw "was not found in this archive"
+// on every platform, failing the Windows and Linux CI builds. They are dev tooling for this repo.
 const JUNK_SUBPATHS = [
     ["node_modules", "palsync", "gui"],
     ["node_modules", "palsync", ".git"],
+    ["node_modules", "palsync", ".agents"],
+    ["node_modules", "palsync", ".claude"],
+    ["node_modules", "palsync", ".mcp.json"],
+    ["node_modules", "palsync", "loopsync.json"],
 ];
 
 function junkSubpathOf(relPath) {
