@@ -145,6 +145,17 @@ The same sync engine is available directly — it reads `.palsync.json` from the
 authenticates from your OS keychain. Full reference and autonomous-agent setups:
 **[HEADLESS.md](./HEADLESS.md)**.
 
+### One-time-code (OTP) accounts
+
+If an account requires a one-time code, mark it: `palsync login --otp` (terminal), or tick **Requires OTP**
+on the account's entry in Chip's *Manage clouds* (add the same URL once per account, each with its own
+username — one account can use OTP while another on the same URL doesn't). The code is asked for in the
+console as `OTP Code Required:` — in a Chip tab before the agent starts, and by the agent itself (via the
+`pal_otp_login` tool) when a session later expires, which palsync learns from the server's 402. The session
+is stored in the OS keychain keyed by cloud + account, so every pal and enterprise on that server, and
+both palsync and Chip, share it. It renews on use and expires after about an hour idle. Nothing ever
+retries with the password alone or with more than two wrong codes, because that can lock the account.
+
 ```sh
 palsync validate        # offline code check — no login needed
 palsync push            # validate, then push; releases the lock (--keep-lock to hold)

@@ -1571,6 +1571,36 @@
     ]
   },
   {
+    "name": "pal_otp_login",
+    "title": "Sign in with one-time code",
+    "description": "After a tool says \"OTP Code Required\": ask the user for their current one-time code, then call this once with it, then retry the tool. Never guess or reuse a code; a wrong code counts toward account lockout.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The user's current one-time code (digits only)."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    },
+    "groups": [
+      "project"
+    ],
+    "keywords": [
+      "otp",
+      "login",
+      "code"
+    ]
+  },
+  {
     "name": "pal_dataset_query",
     "title": "Query dataset rows",
     "description": "Query a bounded page of dataset rows from the current Pal (read-only). Validates dataset and columns against the local pal.json before the server call. Uses the dedicated QUERY_DATASET operation only. Returns totalRecords for the filter; use limit:1 when you only need a count. To wait for a background job, use pal_exercise waitFor, not repeated queries.",

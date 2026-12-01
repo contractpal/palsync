@@ -66,4 +66,36 @@ function deleteCredential(url, username) {
     });
 }
 
-module.exports = { setCredential, getPassword, listUsernames, deleteCredential, serviceFor, backendHint };
+// ---- OTP session record -------------------------------------------------------------------
+// One JSON record per (cloud url, username), in a SEPARATE keychain service ("palsync-otp:<url>")
+// so listUsernames() — which drives the account picker — never sees it. Shape:
+//   { otp: boolean,        // this account needs a one-time code on this cloud (human-declared or learned)
+//     token: string|null,  // server session token (sent as "STP~<token>"); short-lived, sliding TTL
+//     lastUsed: number }   // ms epoch; a HINT for "probably expired" — the server's 402 is authoritative
+// Keyed per cloud+user, so every pal/enterprise on that server and every palsync/Chip process
+// shares one session.
+const OTP_PREFIX = "palsync-otp:";
+const EMPTY_OTP = () => ({ otp: false, token: null, lastUsed: 0 });
+
+function getOtpRecord(url, username) {
+    const raw = withBackend("read", () => new Entry(OTP_PREFIX + url, username).getPassword());
+    if (!raw) return EMPTY_OTP();
+    try {
+        const r = JSON.parse(raw);
+        return { otp: !!r.otp, token: typeof r.token === "string" && r.token ? r.token : null, lastUsed: Number(r.lastUsed) || 0 };
+    } catch (e) { return EMPTY_OTP(); }
+}
+
+function setOtpRecord(url, username, record) {
+    const r = { otp: !!record.otp, token: record.token || null, lastUsed: Number(record.lastUsed) || 0 };
+    withBackend("store", () => new Entry(OTP_PREFIX + url, username).setPassword(JSON.stringify(r)));
+}
+
+function deleteOtpRecord(url, username) {
+    withBackend("delete", () => {
+        try { new Entry(OTP_PREFIX + url, username).deleteCredential(); } catch (e) { /* already gone */ }
+    });
+}
+
+module.exports = { setCredential, getPassword, listUsernames, deleteCredential, serviceFor, backendHint,
+                   getOtpRecord, setOtpRecord, deleteOtpRecord };

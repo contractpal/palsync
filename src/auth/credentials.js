@@ -94,9 +94,21 @@ const defaultPrompts = {
         const v = await clack.password({ message: "Password for " + username + " @ " + cloudUrl });
         return clack.isCancel(v) ? BACK : v;
     },
+    // One-time code (TOTP). Returns the digits, or BACK on Esc.
+    async askOtp(username, cloudUrl) {
+        const clack = await loadClack();
+        const v = await clack.text({
+            message: "OTP Code Required: " + username + " @ " + cloudUrl,
+            placeholder: "123456",
+            validate: (s) => /^\d{4,10}$/.test(String(s || "").trim()) ? undefined : "Digits only"
+        });
+        return clack.isCancel(v) ? BACK : String(v).trim();
+    },
     onAuthFailure(username, cloudUrl, attempt, err) {
         const detail = err && err.message ? " (" + err.message + ")" : "";
-        process.stderr.write("Login failed for " + username + detail + " — try again.\n");
+        process.stderr.write("Login failed for " + username + detail + " — try again.\n" +
+            "If this server requires a one-time code (OTP), stop and run `palsync login --otp` instead — " +
+            "repeated code-less logins can lock the account.\n");
     }
 };
 
@@ -107,7 +119,11 @@ const defaultPrompts = {
 // Passing `cloudUrl`/`username` fast-forwards the starting step (see the module comment) —
 // used to resume login right at "password" when the caller re-enters after a BACK from a later
 // screen (e.g. the pal-selection profile picker).
-async function login({ cloudUrl, username, prompts = defaultPrompts, forcePrompt = false } = {}) {
+// `otp: true` (palsync login --otp, or Chip's per-cloud OTP flag) asks for a one-time code BEFORE
+// the first server contact. Independently, an account already known to need OTP (flag in the
+// keychain) with no live session surfaces OTP_REQUIRED from authenticate() before any network
+// call, and is handled the same way below. OTP failures never delete the stored password.
+async function login({ cloudUrl, username, prompts = defaultPrompts, forcePrompt = false, otp = false } = {}) {
     let step = username ? "password" : (cloudUrl ? "account" : "cloud");
     let prompted = false;
     let password = null;
@@ -170,11 +186,38 @@ async function login({ cloudUrl, username, prompts = defaultPrompts, forcePrompt
         let session;
         let authAttempt = 0;
         let authFailed = false;
+        let otpCode;
+        let otpFailures = 0;
+        if (otp) {
+            if (typeof prompts.askOtp !== "function") throw new Error("OTP login requested but no OTP prompt is available.");
+            const code = await prompts.askOtp(username, cloudUrl);
+            if (code === BACK) {
+                step = (cachedUsers.length && cachedUsers.includes(username)) ? "account" : "username";
+                continue;
+            }
+            otpCode = code;
+            prompted = true;
+        }
         while (true) {
             try {
-                session = await authenticate(cloudUrl, username, password);
+                session = await authenticate(cloudUrl, username, password, otpCode ? { otpCode } : undefined);
                 break;
             } catch (err) {
+                if (err && (err.code === "OTP_REQUIRED" || err.code === "OTP_FAILED")) {
+                    // Not a bad password: keep the stored credential. Ask the human for a code —
+                    // at most twice after a rejection, since every wrong code counts toward lockout.
+                    if (typeof prompts.askOtp !== "function") throw err;
+                    if (err.code === "OTP_FAILED") {
+                        otpFailures++;
+                        if (otpFailures >= 2) throw err;
+                        process.stderr.write(err.message + " Try once more.\n");
+                    }
+                    const code = await prompts.askOtp(username, cloudUrl);
+                    if (code === BACK) { authFailed = true; break; }
+                    otpCode = code;
+                    prompted = true;
+                    continue;
+                }
                 // Invalid creds: drop any cached value and re-prompt the password.
                 try { keychain.deleteCredential(cloudUrl, username); } catch (e) { /* keychain unavailable */ }
                 password = null;

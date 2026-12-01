@@ -680,6 +680,28 @@
     }
   },
   {
+    "name": "pal_otp_login",
+    "title": "Sign in with one-time code",
+    "description": "After a tool says \"OTP Code Required\": ask the user for their current one-time code, then call this once with it, then retry the tool. Never guess or reuse a code; a wrong code counts toward account lockout.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "The user's current one-time code (digits only)."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false
+    }
+  },
+  {
     "name": "pal_preview",
     "title": "Preview rendered pal",
     "description": "Inspect the last-pushed render. CONSOLE/transaction: open:true opens a browser only for human review. Push first.",

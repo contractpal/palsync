@@ -1,11 +1,11 @@
 {
   "schema": "palsync/efficiency-baseline/1",
   "eagerContextBytes": {
-    "total": 40689,
-    "releaseStable": 39206,
+    "total": 41217,
+    "releaseStable": 39734,
     "workspaceStable": 1483
   },
-  "toolSchemaBytes": 31272,
+  "toolSchemaBytes": 31800,
   "lintCache": {
     "coldMisses": 2,
     "repeatedHits": 2,

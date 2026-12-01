@@ -2581,6 +2581,33 @@ const TOOLS = [
         }
     },
     {
+        name: "pal_otp_login",
+        description: "After a tool says \"OTP Code Required\": ask the user for their current one-time code, then call this once with it, then retry the tool. Never guess or reuse a code; a wrong code counts toward account lockout.",
+        // Runs BEFORE any session exists (the session is what's missing), so it must not resolve ctx.
+        needsCtx: false,
+        inputShape: { code: z.string().describe("The user's current one-time code (digits only).") },
+        async run(ctx, { code } = {}) {
+            const palsyncfile = require("../core/palsyncfile");
+            const { resolvePassword, credentialError } = require("../auth/credentialStore");
+            const { authenticate } = require("../core/session");
+            const record = await palsyncfile.read(ctx.workspaceDir);
+            const { password } = resolvePassword(record.cloudUrl, record.username);
+            if (!password) return { toolError: true, message: credentialError(record.cloudUrl, record.username).message };
+            try {
+                // Stores the resulting server session in the OS keychain (shared by every process).
+                // The code itself is never logged, stored, or echoed back.
+                await authenticate(record.cloudUrl, record.username, password, { otpCode: String(code || "").trim() });
+            } catch (err) {
+                const m = err && err.message ? err.message : String(err);
+                if (err && err.code === "OTP_FAILED") {
+                    return { toolError: true, message: m + " Do not retry on your own — tell the user the code was rejected and let them decide, since each wrong code counts toward lockout." };
+                }
+                return { toolError: true, message: m };
+            }
+            return { loggedIn: true, message: "One-time code accepted for " + record.username + " @ " + record.cloudUrl + ". Retry the tool that needed it." };
+        }
+    },
+    {
         name: "pal_dataset_query",
         description: "Query a bounded page of dataset rows from the current Pal (read-only). Validates dataset and columns against the local pal.json before the server call. Uses the dedicated QUERY_DATASET operation only. Returns totalRecords for the filter; use limit:1 when you only need a count. To wait for a background job, use pal_exercise waitFor, not repeated queries.",
         needsLock: false,
@@ -2657,6 +2684,7 @@ const TOOL_HINTS = {
     pal_push: ["Push pal changes", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],
     pal_lock: ["Acquire pal lock", { readOnlyHint: false, destructiveHint: false, idempotentHint: true }],
     pal_unlock: ["Release pal lock", { readOnlyHint: false, destructiveHint: false, idempotentHint: true }],
+    pal_otp_login: ["Sign in with one-time code", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
     // Safe sync is additive, but recreate:true can drop every row, so the tool as a whole is
     // destructive and clients should present a confirmation affordance.
     pal_sync_datasets: ["Synchronize pal datasets", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],

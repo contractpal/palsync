@@ -68,6 +68,16 @@ if (argv[0] === "setup") {
         });
     return;
 }
+// `palsync login [--otp]` — interactive keychain login (and OTP session) for a cloud/account.
+if (argv[0] === "login") {
+    require("../src/cli/loginCommand").run(argv.slice(1))
+        .then(code => process.exit(code))
+        .catch(err => {
+            process.stderr.write("palsync login failed: " + (err && err.message ? err.message : err) + "\n");
+            process.exit(1);
+        });
+    return;
+}
 // `palsync upgrade` — self-update to the latest commit on the default branch. No workspace/agent needed.
 if (argv[0] === "upgrade") {
     require("../src/cli/upgradeCommand").run(argv.slice(1))
