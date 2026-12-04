@@ -120,6 +120,16 @@ export default function ConsoleTab({ pal, agents, active, onAgentChosen, onRunni
                 navigator.clipboard.writeText(term.getSelection()).catch(() => {});
                 return false;
             }
+            // Shift+Enter: xterm sends a plain CR (indistinguishable from Enter), so agent CLIs
+            // submit instead of inserting a newline. ESC+CR (the Alt+Enter sequence) is what
+            // Claude Code and similar CLIs treat as "newline without submit".
+            if (event.key === "Enter" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                event.preventDefault();
+                if (!otpInputRef.current) {
+                    window.palsyncGui.writeToConsole(pal.cloudPalId + ":" + pal.path, "\x1b\r");
+                }
+                return false;
+            }
             return true;
         });
 
