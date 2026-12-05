@@ -30,7 +30,7 @@ const USAGE = [
     "clientId defaults to the client linked to the workspace (--dir or cwd) by `palsync audithelm link`.",
     "link-checks shows only broken links (non-OK state or HTTP >= 400); --all shows every link.",
     "keyword-metrics takes one keyword per argument, so commas stay inside a keyword; a first argument that is a number is the clientId.",
-    "keyword-ideas: seeds mode takes 1-20 seeds, one per argument; --domain is for site/competitor_ranked, --competitor for gap, --limit defaults to 200.",
+    "keyword-ideas: seeds mode takes 1-20 seeds, one per argument; --domain is optional for site (defaults to the client's domain) and required for competitor_ranked (the competitor's host), --competitor is required for gap (the competitor's host), --limit defaults to 200.",
     "login without --api-key-file asks for the ahk_ key with a hidden prompt. Saved values live in the OS keychain.",
     "Config order: env vars, then the saved login, then (user/pass only) the workspace's palsync CloudPiston login.",
     "Environment: AUDITHELM_CP_USER, AUDITHELM_CP_PASS (web service Basic Auth), AUDITHELM_API_KEY (ahk_ workspace key),",

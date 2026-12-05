@@ -20,7 +20,9 @@ tell the user to run `/audithelm-init`. Do not guess a clientId.
 - **MCP (`palsync` server):** `audithelm_clients`, `audithelm_triage {all?}`,
   `audithelm_striking_distance {minImpressions?=100, minPos?=8, maxPos?=20}`, `audithelm_crawl_pages`,
   `audithelm_dataforseo`, `audithelm_keyword_metrics {keywords, location?, language?, refresh?}`,
-  `audithelm_keyword_ideas {mode, seeds?, domain?, competitorDomain?, location?, language?, limit?, minVolume?, refresh?}`,
+  `audithelm_keyword_ideas {mode, seeds?, domain?, competitorDomain?, location?, language?, limit?, minVolume?, refresh?}`
+  (`seeds`: `seeds` 1-20; `site`: optional `domain`, default client; `competitor_ranked`: `domain` = competitor host, required;
+  `gap`: `competitorDomain` = competitor host, required),
   `audithelm_update_finding {findingId, status?, assignee?, note?, dismissReason?}`,
   `audithelm_recheck`, and the fix-data reads `audithelm_link_checks {brokenOnly?=true}`,
   `audithelm_page_facts {url?}`, `audithelm_requirements {reqIds?}`. Omit `clientId`: the tools use

@@ -463,7 +463,7 @@ test("keywordMetrics: an older AuditHelm without the action says to update it", 
     const { client } = clientFor({ getKeywordMetrics: { body: { ok: false, error: "unknown_action" } } });
     await assert.rejects(client.keywordMetrics(7, { keywords: ["seo audit"] }), err => {
         assert.equal(err.code, "unknown_action");
-        assert.match(err.message, /Update the deployed AuditHelm/);
+        assert.match(err.message, /deployed AuditHelm pal is older/);
         return true;
     });
 });
@@ -602,7 +602,26 @@ test("keywordIdeas: an older AuditHelm without the action says to update it", as
     const { client } = clientFor({ getKeywordIdeas: { body: { ok: false, error: "unknown_action" } } });
     await assert.rejects(client.keywordIdeas(7, { mode: "seeds", seeds: ["seo audit"] }), err => {
         assert.equal(err.code, "unknown_action");
-        assert.match(err.message, /Update the deployed AuditHelm/);
+        assert.match(err.message, /deployed AuditHelm pal is older/);
+        return true;
+    });
+});
+
+test("keywordIdeas: unknown_action names both causes, the action, mode, and key inputs, and keeps code and status", async () => {
+    const { client } = clientFor({ getKeywordIdeas: { status: 200, body: { ok: false, error: "unknown_action" } } });
+    await assert.rejects(client.keywordIdeas(7, { mode: "gap", competitorDomain: "rival.test", limit: 50 }), err => {
+        assert.equal(err.code, "unknown_action");
+        assert.match(err.message, /getKeywordIdeas/);
+        assert.match(err.message, /mode=gap/);
+        assert.match(err.message, /competitorDomain=rival\.test/);
+        assert.match(err.message, /limit=50/);
+        assert.match(err.message, /older/);
+        assert.match(err.message, /rejected an input value or failed internally/);
+        return true;
+    });
+    await assert.rejects(client.keywordIdeas(7, { mode: "seeds", seeds: ["a", "b", "c"] }), err => {
+        assert.match(err.message, /seeds=3/);
+        assert.doesNotMatch(err.message, /a, b/);
         return true;
     });
 });
@@ -743,6 +762,11 @@ test("audithelmTools: keyword_ideas passes its args and a spend-cap error become
     assert.equal(fetchImpl.calls[0].body.mode, "seeds");
     assert.deepEqual(fetchImpl.calls[0].body.seeds, ["garage shelving"]);
     assert.equal(fetchImpl.calls[0].body.limit, 50);
+
+    await tool.run({ audithelmClient: client }, { clientId: 7, mode: "site" });
+    assert.equal(fetchImpl.calls[1].body.limit, 50, "MCP default limit is 50 when none is given");
+    await tool.run({ audithelmClient: client }, { clientId: 7, mode: "site", limit: 300 });
+    assert.equal(fetchImpl.calls[2].body.limit, 300);
 
     const capped = clientFor({ getKeywordIdeas: { body: { ok: false, error: "spend_cap_client" } } });
     const fail = await tool.run({ audithelmClient: capped.client }, { clientId: 7, mode: "seeds", seeds: ["garage shelving"] });

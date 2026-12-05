@@ -185,14 +185,31 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
 }
 
 // The fix-data actions (getLinkChecks, getPageFacts, getRequirements) and getKeywordMetrics /
-// getKeywordIdeas are newer than some deployed AuditHelm pals. There, unknown_action means the pal
-// must be updated, so say that.
+// getKeywordIdeas are newer than some deployed AuditHelm pals. AuditHelm also answers unknown_action
+// for a rejected input value or an internal failure, so the message names both causes and the call.
+const CONTEXT_KEYS = ["mode", "domain", "competitorDomain", "location", "language", "limit", "minVolume", "url"];
+
+function callContext(params) {
+    const parts = [];
+    for (const key of CONTEXT_KEYS) {
+        if (params && params[key] != null && params[key] !== "") parts.push(key + "=" + params[key]);
+    }
+    if (params && Array.isArray(params.seeds)) parts.push("seeds=" + params.seeds.length);
+    if (params && Array.isArray(params.keywords)) parts.push("keywords=" + params.keywords.length);
+    return parts.join(", ");
+}
+
 async function newAction(call, action, params, options) {
     try {
         return await call(action, params, options);
     } catch (e) {
         if (e && e.code === "unknown_action") {
-            throw new AuditHelmError("unknown_action", "AuditHelm does not support " + action + " (unknown_action). Update the deployed AuditHelm pal to a version that has this action.", { action, status: e.status });
+            const context = callContext(params);
+            throw new AuditHelmError("unknown_action", "AuditHelm answered unknown_action for " + action +
+                (context ? " (" + context + ")" : "") +
+                ". Either the deployed AuditHelm pal is older and does not have this action, or AuditHelm rejected an input value or failed internally. " +
+                "If other calls to this action work, check the inputs (domain, seed count) and retry; update the AuditHelm pal only if every call fails.",
+                { action, status: e.status });
         }
         throw e;
     }

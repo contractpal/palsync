@@ -120,7 +120,7 @@ test("unknown_action from an older AuditHelm becomes a clear 'update AuditHelm' 
             assert.equal(err.name, "AuditHelmError");
             assert.equal(err.code, "unknown_action");
             assert.match(err.message, new RegExp(action));
-            assert.match(err.message, /Update the deployed AuditHelm/);
+            assert.match(err.message, /deployed AuditHelm pal is older/);
             return true;
         });
     }
@@ -160,7 +160,7 @@ test("MCP tools: requirements passes reqIds; unknown_action is a toolError namin
     const fail = await tool("audithelm_requirements").run({ audithelmClient: old.client }, {});
     assert.equal(fail.toolError, true);
     assert.equal(fail.error, "unknown_action");
-    assert.match(fail.message, /Update the deployed AuditHelm/);
+    assert.match(fail.message, /deployed AuditHelm pal is older/);
 });
 
 // ---------------------------------------------------------------- CLI
@@ -221,7 +221,7 @@ test("CLI requirements: positional reqIds are sent; unknown_action exits 1 with 
         assert.equal(f.code, 1);
         const out = JSON.parse(f.stdout);
         assert.equal(out.error, "unknown_action");
-        assert.match(out.message, /Update the deployed AuditHelm/);
+        assert.match(out.message, /deployed AuditHelm pal is older/);
     } finally {
         fs.rmSync(ws, { recursive: true, force: true });
     }

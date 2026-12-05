@@ -251,8 +251,8 @@ is country-level. Rows are cached for 30 days (`fromCache`, cost 0), and a per-c
 `keyword-ideas` asks AuditHelm for new keyword ideas with real Google search volume:
 `palsync audithelm keyword-ideas [clientId] --mode <seeds|site|competitor_ranked|gap> [seed...] [--domain <host>] [--competitor <host>] [--location <name|code>] [--language <lang>] [--limit <n>] [--min-volume <n>] [--refresh]`.
 `seeds` uses Google Ads `keywords_for_keywords` (1-20 seeds, one per argument); `site` uses
-`keywords_for_site` for `--domain` (defaults to the client's domain); `competitor_ranked` uses Labs
-ranked keywords for `--domain` with `rankPosition`/`rankUrl`; `gap` returns keywords the
+`keywords_for_site` for `--domain` (optional, defaults to the client's domain); `competitor_ranked` uses Labs
+ranked keywords for `--domain`, which is required and must be the competitor's host (no default; `bad_domain` otherwise), with `rankPosition`/`rankUrl`; `gap` returns keywords the
 `--competitor` domain ranks for and the client does not. `limit` defaults to 200 (max 1000);
 `minVolume` drops rows below that volume. Google Ads modes use the client's state/city; Labs modes
 use the country and include difficulty. Ideas cost more than metrics ($0.09 per Google Ads call;

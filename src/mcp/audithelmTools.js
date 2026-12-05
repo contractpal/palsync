@@ -11,6 +11,8 @@ const { createClient, audithelmConfig, isConfigured, resolveClientId, errorResul
 const clientIdShape = { clientId: z.number().int().positive().optional() };
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const LINKED = " clientId defaults to the client linked to this workspace (palsync audithelm link).";
+// Large idea lists exceed the MCP token limit, so the MCP tool asks for fewer rows than the pal default (200).
+const MCP_IDEAS_DEFAULT_LIMIT = 50;
 
 function result(value) {
     return Object.assign({}, value, { message: JSON.stringify(value) });
@@ -80,7 +82,7 @@ const AUDITHELM_TOOLS = [
         { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         (client, a) => client.keywordMetrics(a.clientId, a)),
     makeTool("audithelm_keyword_ideas", "New keyword ideas with real search volume",
-        "New keyword ideas with real Google search volume from 4 sources. mode seeds = Google Ads keywords_for_keywords; site = keywords_for_site; competitor_ranked = DataForSEO Labs ranked keywords with rankPosition/rankUrl; gap = keywords the competitor ranks for and the client does not. seeds: 1-20 seed keywords (max 80 characters each). domain is the site (defaults to the client's domain); competitorDomain is the competitor for gap. Google Ads modes use the client's state/city; Labs modes use the country and include difficulty. location is a state/city name like \"Utah\" or \"Provo,Utah,United States\" (a city needs its state), or a Google Ads location code; it defaults to the client's Maps state. Results are cached for 30 days (fromCache, cost 0), and volume also seeds the keyword_metrics cache. limit defaults to 200 (max 1000); minVolume drops rows below that volume. A null searchVolume means Google has no or low data: never treat it as 0. Ideas cost more than metrics ($0.09 per Google Ads call; Labs $0.012 + $0.00012 per row) and count toward the client keyword cap and the workspace DataForSEO cap. Use keyword_metrics for difficulty on a short list only." + LINKED,
+        "New keyword ideas with real Google search volume from 4 sources. mode seeds = Google Ads keywords_for_keywords; site = keywords_for_site; competitor_ranked = DataForSEO Labs ranked keywords with rankPosition/rankUrl; gap = keywords the competitor ranks for and the client does not. seeds: 1-20 seed keywords (max 80 characters each). Inputs per mode: seeds needs seeds; site uses domain (optional, defaults to the client's domain); competitor_ranked REQUIRES domain set to the competitor's host (it does not default to the client's domain; bad_domain otherwise); gap REQUIRES competitorDomain set to the competitor's host (domain is ignored). Google Ads modes use the client's state/city; Labs modes use the country and include difficulty. location is a state/city name like \"Utah\" or \"Provo,Utah,United States\" (a city needs its state), or a Google Ads location code; it defaults to the client's Maps state. Results are cached for 30 days (fromCache, cost 0), and volume also seeds the keyword_metrics cache. limit defaults to 50 here to keep results small (max 1000; ask for more only when needed); minVolume drops rows below that volume. A null searchVolume means Google has no or low data: never treat it as 0. Ideas cost more than metrics ($0.09 per Google Ads call; Labs $0.012 + $0.00012 per row) and count toward the client keyword cap and the workspace DataForSEO cap. Use keyword_metrics for difficulty on a short list only." + LINKED,
         Object.assign({
             mode: z.enum(["seeds", "site", "competitor_ranked", "gap"]),
             seeds: z.array(z.string().min(1).max(80)).min(1).max(20).optional(),
@@ -93,7 +95,7 @@ const AUDITHELM_TOOLS = [
             refresh: z.boolean().optional()
         }, clientIdShape),
         { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        (client, a) => client.keywordIdeas(a.clientId, a)),
+        (client, a) => client.keywordIdeas(a.clientId, Object.assign({}, a, { limit: a.limit == null ? MCP_IDEAS_DEFAULT_LIMIT : a.limit }))),
     makeTool("audithelm_update_finding", "Update an AuditHelm finding",
         "Change a finding's status, assignee, or note. status Dismissed requires dismissReason. Statuses: Open, In progress, Awaiting client, Awaiting platform, Resolved, Dismissed.",
         {
