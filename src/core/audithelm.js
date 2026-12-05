@@ -151,7 +151,10 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
         }
         if (json.ok !== true) {
             const code = typeof json.error === "string" && json.error ? json.error : "bad_response";
-            throw new AuditHelmError(code, ERROR_HINTS[code] || ("AuditHelm " + action + " failed (" + code + ")."), { action, status: res.status });
+            const hint = ERROR_HINTS[code] || ("AuditHelm " + action + " failed (" + code + ").");
+            // Some actions add a detail (e.g. which keyword is invalid); keep it after the fixed hint.
+            const detail = typeof json.message === "string" && json.message ? " Detail: " + json.message : "";
+            throw new AuditHelmError(code, hint + detail, { action, status: res.status });
         }
         return json;
     }
