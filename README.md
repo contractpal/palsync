@@ -126,7 +126,7 @@ The agent calls these for you — you never run them by hand:
 | `pal_context` | Load focused PalSync contract sections on demand for sync, file-creation, and dataset work. |
 | `pal_seo_audit` | On-page SEO audit of a web pal — title/description, canonical, `og:` tags, JSON-LD validity, heading order, `lang`, image dimensions, thin content, img alt, … Every finding carries the exact fix. It also runs Google Lighthouse (`npx -y lighthouse@13`, headless local Chrome) on each page that returns HTTP 200 on the test instance. It shows the category scores (0-100) and the failed audits (at most 3 items each), and writes the full JSON and HTML reports to `.palsync/lighthouse/` (the test-instance session cookie is redacted from both; note that Lighthouse sends that cookie header to every origin the page loads). Lighthouse is advisory: its findings are warnings only and never change errors, exit codes, or push gates. If npx or Chrome is missing, the run fails, or a page takes more than 120 s, the page shows `lighthouse: { skipped: true, reason }`. Pass `lighthouse: false` to skip it. |
 | `pal_seo_check` | Offline SEO checks on local source, no push needed: `lint` (title/description, H1, heading skips, img alt, canonicals, internal links), `schema` (JSON-LD fields for Organization, SoftwareApplication, FAQPage, BreadcrumbList), `drift` (`snapshot`/`diff` against `.palsync/seo-baseline.json`), `agentic` (robots.txt AI search vs training crawlers, `llms.txt`, 404 handling). `${...}` values are reported as dynamic, not checked. |
-| `audithelm_*` | AuditHelm bridge (only listed when AuditHelm is configured, see below): `clients`, `triage`, `striking_distance`, `crawl_pages`, `dataforseo`, `update_finding`, `recheck`. |
+| `audithelm_*` | AuditHelm bridge (only listed when AuditHelm is configured, see below): `clients`, `triage`, `striking_distance`, `crawl_pages`, `dataforseo`, `keyword_metrics`, `update_finding`, `recheck`, `link_checks`, `page_facts`, `requirements`. |
 | `pal_sync_datasets` | Create/update dataset tables from `pal.json`. Never deletes data by default; destructive `recreate` requires an exact typed confirmation. |
 | `pal_data_set` | Create/update a pal-level Data map (`pal.getData("name")`) in `pal.json` — full replace of that name's key/value set. Local edit only; `pal_push` to send it. |
 | `pal_data_delete` | Delete a pal-level Data map by name from `pal.json`. Local edit only; `pal_push` to send the removal. |
@@ -172,7 +172,7 @@ palsync exercise        # drive a user flow in a browser
 palsync seo-audit       # on-page SEO audit + advisory Lighthouse of a web pal (also: palsync seo audit; --no-lighthouse skips Lighthouse; --json prints the result as JSON)
 palsync seo lint|schema|agentic [--json]          # offline SEO checks on local source
 palsync seo drift --snapshot|--diff [--json]      # SEO baseline snapshot / diff
-palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|update-finding|recheck|link-checks|page-facts|requirements [--json]
+palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|keyword-metrics|update-finding|recheck|link-checks|page-facts|requirements [--json]
 palsync sync-datasets   # provision dataset tables from pal.json (safe by default)
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
@@ -233,11 +233,19 @@ saved. The environment variables are:
 
 Errors come back as structured codes: `invalid_api_key`, `unknown_action`, `not_found`,
 `check_already_running` (`recheck` reports that last one as `state: "already_running"`, not a
-failure), plus local `not_configured`, `auth_failed`, `invalid_input`, `network_error`,
-`bad_response`. `striking-distance` groups queries by the exact ranking page URL when AuditHelm
-returns its paired query-page sample (`queryPages`, top 100 rows; `groupedByPage: true`). Older
-snapshots and CSV imports have no pairs, so it ranks the separate top-25 query and page samples
-instead (`groupedByPage: false`).
+failure), `keyword_cap`, `bad_keyword`, `bad_location`, `spend_cap_client`,
+`spend_cap_workspace`, `provider_error` (`keyword-metrics`), plus local `not_configured`,
+`auth_failed`, `invalid_input`, `network_error`, `bad_response`. `striking-distance` groups queries
+by the exact ranking page URL when AuditHelm returns its paired query-page sample (`queryPages`, top
+100 rows; `groupedByPage: true`). Older snapshots and CSV imports have no pairs, so it ranks the
+separate top-25 query and page samples instead (`groupedByPage: false`).
+
+`keyword-metrics` asks AuditHelm for Google Ads search volume and keyword difficulty:
+`palsync audithelm keyword-metrics [clientId] <keyword...> [--location <name|code>] [--language <lang>] [--refresh]`.
+Each argument is one keyword, so a comma stays part of the keyword. The location defaults to the
+client's Maps state; `searchVolume: null` means Google has no or low data and is never 0. Difficulty
+is country-level. Rows are cached for 30 days (`fromCache`, cost 0), and a per-client monthly cap
+($2 by default, `clients.keywordMetricsMonthlyCapUsd`) plus the workspace DataForSEO cap limit spend.
 
 Three read-only fix-data reads give an agent what it needs to fix findings:
 

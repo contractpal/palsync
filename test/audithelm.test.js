@@ -6,8 +6,12 @@
 // instead of a throw. No network: a fake fetchImpl is routed by the action in the JSON body.
 const { test } = require("node:test");
 const assert = require("node:assert");
+const fs = require("fs");
 const { createClient, audithelmConfig, AuditHelmError } = require("../src/core/audithelm");
 const { audithelmTools } = require("../src/mcp/audithelmTools");
+const { run: cliRun } = require("../src/cli/audithelmCommand");
+const credentials = require("../src/core/audithelmCredentials");
+const { tmpWorkspace } = require("./helpers");
 
 const USER = "user";
 const PASS = "pass";
@@ -37,6 +41,20 @@ function fakeFetch(routes = {}) {
 function clientFor(routes) {
     const fetchImpl = fakeFetch(routes);
     return { fetchImpl, client: createClient({ config: audithelmConfig(ENV), fetchImpl }) };
+}
+
+async function cli(argv, options) {
+    const out = [];
+    const err = [];
+    const write = { out: process.stdout.write, err: process.stderr.write };
+    process.stdout.write = chunk => { out.push(String(chunk)); return true; };
+    process.stderr.write = chunk => { err.push(String(chunk)); return true; };
+    let code;
+    try { code = await cliRun(argv, options); } finally {
+        process.stdout.write = write.out;
+        process.stderr.write = write.err;
+    }
+    return { code, stdout: out.join(""), stderr: err.join("") };
 }
 
 async function expectCode(promise, code) {
@@ -380,9 +398,112 @@ test("crawlPages and dataForSeo send the getCrawlPages and getDataForSeo actions
     assert.equal(fetchImpl.calls[1].body.clientId, "6");
 });
 
+// ---------------------------------------------------------------- keyword metrics
+
+const METRICS = {
+    ok: true,
+    rows: [
+        {
+            keyword: "garage shelving", searchVolume: 720, monthlySearches: 710, cpc: 1.25, competition: "LOW",
+            keywordDifficulty: 12, difficultyError: null, location: "Utah,United States", locationCode: "21133",
+            difficultyLocation: "United States", fetchedAt: "2026-12-04T10:00:00Z", fromCache: false
+        },
+        {
+            keyword: "polished concrete, utah", searchVolume: null, monthlySearches: null, cpc: null, competition: null,
+            keywordDifficulty: null, difficultyError: "Labs timeout", location: "Utah,United States", locationCode: "21133",
+            difficultyLocation: "United States", fetchedAt: "2026-12-04T10:00:00Z", fromCache: true
+        }
+    ],
+    cost: 0.102,
+    location: "Utah,United States",
+    locationCode: "21133",
+    difficultyLocation: "United States",
+    language: "en"
+};
+
+test("keywordMetrics: sends getKeywordMetrics with keywords as an array and passes rows through", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordMetrics: { body: METRICS } });
+    const res = await client.keywordMetrics(7, {
+        keywords: ["garage shelving", "polished concrete, utah"],
+        location: "Utah",
+        language: "es",
+        refresh: true
+    });
+
+    assert.equal(fetchImpl.calls.length, 1);
+    const sent = fetchImpl.calls[0].body;
+    assert.equal(sent.action, "getKeywordMetrics");
+    assert.equal(sent.clientId, "7");
+    assert.deepEqual(sent.keywords, ["garage shelving", "polished concrete, utah"]);
+    assert.equal(sent.location, "Utah");
+    assert.equal(sent.language, "es");
+    assert.equal(sent.refresh, true);
+    assert.deepEqual(res, METRICS);
+    assert.strictEqual(res.rows[1].searchVolume, null);
+});
+
+test("keywordMetrics: optional location, language and refresh are omitted, so the pal defaults apply", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordMetrics: { body: { ok: true, rows: [] } } });
+    await client.keywordMetrics(7, { keywords: ["seo audit"] });
+
+    const sent = fetchImpl.calls[0].body;
+    assert.equal("location" in sent, false);
+    assert.equal("language" in sent, false);
+    assert.equal("refresh" in sent, false);
+});
+
+test("keywordMetrics: more than 1000 keywords is keyword_cap and sends nothing", async () => {
+    const { fetchImpl, client } = clientFor({});
+    const keywords = Array.from({ length: 1001 }, (_, i) => "kw " + i);
+    await expectCode(client.keywordMetrics(7, { keywords }), "keyword_cap");
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
+test("keywordMetrics: an older AuditHelm without the action says to update it", async () => {
+    const { client } = clientFor({ getKeywordMetrics: { body: { ok: false, error: "unknown_action" } } });
+    await assert.rejects(client.keywordMetrics(7, { keywords: ["seo audit"] }), err => {
+        assert.equal(err.code, "unknown_action");
+        assert.match(err.message, /Update the deployed AuditHelm/);
+        return true;
+    });
+});
+
+test("CLI keyword-metrics: one positional per keyword keeps commas, linked client, flags reach the action", async () => {
+    const ws = tmpWorkspace();
+    credentials.writeLink(ws, { clientId: 7, host: "acme.test" });
+    const options = fetchImpl => ({ env: ENV, fetchImpl, keychain: NO_KEYCHAIN, resolvePassword: () => ({ password: null, source: null }) });
+    try {
+        const fetchImpl = fakeFetch({ getKeywordMetrics: { body: METRICS } });
+        const r = await cli(["keyword-metrics", "garage shelving", "polished concrete, utah",
+            "--location", "Utah", "--language", "es", "--refresh", "--json", "--dir", ws], options(fetchImpl));
+        assert.equal(r.code, 0, r.stderr);
+        const sent = fetchImpl.calls[0].body;
+        assert.equal(sent.clientId, "7");
+        assert.deepEqual(sent.keywords, ["garage shelving", "polished concrete, utah"]);
+        assert.equal(sent.location, "Utah");
+        assert.equal(sent.language, "es");
+        assert.equal(sent.refresh, true);
+        assert.deepEqual(JSON.parse(r.stdout), METRICS);
+
+        const explicit = fakeFetch({ getKeywordMetrics: { body: METRICS } });
+        const r2 = await cli(["keyword-metrics", "9", "kw", "--json", "--dir", ws], options(explicit));
+        assert.equal(r2.code, 0, r2.stderr);
+        assert.equal(explicit.calls[0].body.clientId, "9");
+        assert.deepEqual(explicit.calls[0].body.keywords, ["kw"]);
+
+        const human = await cli(["keyword-metrics", "garage shelving", "--dir", ws], options(fakeFetch({ getKeywordMetrics: { body: METRICS } })));
+        assert.equal(human.code, 0, human.stderr);
+        assert.match(human.stdout, /garage shelving {2}volume 720/);
+        assert.match(human.stdout, /volume null/);
+        assert.match(human.stdout, /cost 0.102/);
+    } finally {
+        fs.rmSync(ws, { recursive: true, force: true });
+    }
+});
+
 // ---------------------------------------------------------------- MCP tools
 
-test("audithelmTools: none without the three env vars, ten when all three are set", () => {
+test("audithelmTools: none without the three env vars, eleven when all three are set", () => {
     assert.deepEqual(audithelmTools({}, ENV_ONLY), []);
     assert.deepEqual(audithelmTools({ AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }, ENV_ONLY), []);
 
@@ -391,6 +512,7 @@ test("audithelmTools: none without the three env vars, ten when all three are se
         "audithelm_clients",
         "audithelm_crawl_pages",
         "audithelm_dataforseo",
+        "audithelm_keyword_metrics",
         "audithelm_link_checks",
         "audithelm_page_facts",
         "audithelm_recheck",
@@ -433,6 +555,31 @@ test("audithelmTools: a local validation failure is also a toolError, with no re
     assert.equal(fetchImpl.calls.length, 0);
 });
 
+test("audithelmTools: keyword_metrics passes its args and a spend-cap error becomes toolError with the hint", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordMetrics: { body: METRICS } });
+    const tool = audithelmTools(ENV).find(t => t.name === "audithelm_keyword_metrics");
+    const out = await tool.run({ audithelmClient: client }, { clientId: 7, keywords: ["garage shelving"], location: "Utah" });
+    assert.equal(out.ok, true);
+    assert.deepEqual(fetchImpl.calls[0].body.keywords, ["garage shelving"]);
+    assert.equal(fetchImpl.calls[0].body.location, "Utah");
+
+    const capped = clientFor({ getKeywordMetrics: { body: { ok: false, error: "spend_cap_client" } } });
+    const fail = await tool.run({ audithelmClient: capped.client }, { clientId: 7, keywords: ["garage shelving"] });
+    assert.equal(fail.toolError, true);
+    assert.equal(fail.error, "spend_cap_client");
+    assert.match(fail.message, /keywordMetricsMonthlyCapUsd/);
+});
+
+test("audithelmTools: the keyword_metrics input shape caps keywords at 1-1000 of max 80 characters", () => {
+    const tool = audithelmTools(ENV).find(t => t.name === "audithelm_keyword_metrics");
+    const shape = tool.inputShape.keywords;
+    assert.equal(shape.safeParse(Array.from({ length: 1000 }, (_, i) => "kw " + i)).success, true);
+    assert.equal(shape.safeParse(Array.from({ length: 1001 }, (_, i) => "kw " + i)).success, false);
+    assert.equal(shape.safeParse([]).success, false);
+    assert.equal(shape.safeParse(["x".repeat(80)]).success, true);
+    assert.equal(shape.safeParse(["x".repeat(81)]).success, false);
+});
+
 test("MCP server: audithelm_* tools are listed only when AuditHelm is configured", async () => {
     const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
@@ -452,5 +599,5 @@ test("MCP server: audithelm_* tools are listed only when AuditHelm is configured
     }
     assert.deepStrictEqual(await listed({}), []);
     const configured = await listed({ AUDITHELM_CP_USER: "user", AUDITHELM_CP_PASS: "pass", AUDITHELM_API_KEY: "ahk_test" });
-    assert.equal(configured.length, 10);
+    assert.equal(configured.length, 11);
 });

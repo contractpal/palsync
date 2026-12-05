@@ -8,13 +8,24 @@ const credentials = require("./audithelmCredentials");
 
 const DEFAULT_ENDPOINT = "https://secure.cloudpiston.com/cpservice/PAL-SE-1A2241C6B27-7F29B6DB";
 const DEFAULT_TIMEOUT_MS = 30000;
+// getKeywordMetrics can run two DataForSEO live requests (Google Ads volume + Labs difficulty) in one
+// pal call, so it gets a longer timeout without changing the default for every other call.
+const KEYWORD_METRICS_TIMEOUT_MS = 90000;
+const KEYWORD_LIMIT = 1000;
 
 // AuditHelm's fixed error vocabulary (api.js agentError).
 const ERROR_HINTS = {
     invalid_api_key: "AuditHelm rejected the API key (invalid_api_key). Set AUDITHELM_API_KEY to the workspace's current ahk_ key (Settings > Integrations); a new key replaces the old one.",
     unknown_action: "AuditHelm did not perform the action (unknown_action). The deployed AuditHelm may not have this action yet, a value (status, assignee) was invalid, or the server failed internally.",
     not_found: "AuditHelm found no such record in this workspace (not_found). Check the id with audithelm_clients or the findings list.",
-    check_already_running: "A check is already running or queued for this client (check_already_running)."
+    check_already_running: "A check is already running or queued for this client (check_already_running).",
+    keyword_cap: "At most 1,000 keywords per call (keyword_cap). Split the list into batches.",
+    bad_keyword: "A keyword is invalid (bad_keyword): max 80 characters and 10 words; the message names it.",
+    bad_location: "Unknown location (bad_location). Use a Google Ads location name like \"Utah\" or \"Provo,Utah,United States\", or a location code.",
+    spend_cap_client: "This client's monthly keyword-metrics cap is reached (spend_cap_client). Raise clients.keywordMetricsMonthlyCapUsd or wait for next month.",
+    spend_cap_workspace: "The workspace's monthly DataForSEO cap is reached (spend_cap_workspace). Raise the workspace cap or wait for next month.",
+    provider_error: "DataForSEO failed (provider_error). Retry later; cached rows cost nothing.",
+    not_configured: "AuditHelm has no DataForSEO credentials for keyword metrics (not_configured). Set the pal settings DataForSeoApiLogin and DataForSeoApiPassword."
 };
 
 // libs/console/findings.js FINDING_STATUSES and its isActive() set.
@@ -102,11 +113,12 @@ function errorResult(err) {
     return { ok: false, error: err.code || "error", message: err.message, action: err.action };
 }
 
-function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
-    async function call(action, params = {}) {
+function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch, timeoutMs: defaultTimeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+    async function call(action, params = {}, options = {}) {
         if (config.missing && config.missing.length) {
             throw new AuditHelmError("not_configured", "AuditHelm is not configured: set " + config.missing.join(", ") + ", or run `palsync audithelm login`.", { action });
         }
+        const timeoutMs = options.timeoutMs || defaultTimeoutMs;
         const body = Object.assign({}, params, { action, apiKey: config.apiKey });
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -149,6 +161,7 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
         clients: () => call("listClients"),
         crawlPages: clientId => call("getCrawlPages", { clientId: idParam(clientId, "clientId") }),
         dataForSeo: clientId => call("getDataForSeo", { clientId: idParam(clientId, "clientId") }),
+        keywordMetrics: (clientId, opts) => keywordMetrics(call, clientId, opts),
         triage: (clientId, opts) => triage(call, clientId, opts),
         strikingDistance: (clientId, opts) => strikingDistance(call, clientId, opts),
         updateFinding: args => updateFinding(call, args),
@@ -159,11 +172,11 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
     };
 }
 
-// The fix-data actions (getLinkChecks, getPageFacts, getRequirements) are newer than some deployed
-// AuditHelm pals. There, unknown_action means the pal must be updated, so say that.
-async function newAction(call, action, params) {
+// The fix-data actions (getLinkChecks, getPageFacts, getRequirements) and getKeywordMetrics are newer
+// than some deployed AuditHelm pals. There, unknown_action means the pal must be updated, so say that.
+async function newAction(call, action, params, options) {
     try {
-        return await call(action, params);
+        return await call(action, params, options);
     } catch (e) {
         if (e && e.code === "unknown_action") {
             throw new AuditHelmError("unknown_action", "AuditHelm does not support " + action + " (unknown_action). Update the deployed AuditHelm pal to a version that has this action.", { action, status: e.status });
@@ -204,6 +217,29 @@ async function requirements(call, reqIds) {
     const list = (Array.isArray(reqIds) ? reqIds : String(reqIds == null ? "" : reqIds).split(","))
         .map(id => String(id).trim()).filter(Boolean);
     return newAction(call, "getRequirements", list.length ? { reqIds: list.join(",") } : {});
+}
+
+// Keywords go as a JSON array: a keyword may contain a comma. The pal validates each keyword and the
+// location; only the count is refused here, before any paid request.
+function keywordList(value) {
+    const list = (Array.isArray(value) ? value : [value])
+        .map(k => String(k == null ? "" : k).trim())
+        .filter(Boolean);
+    if (!list.length) throw new AuditHelmError("invalid_input", "Give at least one keyword.");
+    if (list.length > KEYWORD_LIMIT) {
+        throw new AuditHelmError("keyword_cap", "At most " + KEYWORD_LIMIT + " keywords per call; got " + list.length + ".");
+    }
+    return list;
+}
+
+async function keywordMetrics(call, clientId, opts = {}) {
+    const params = { clientId: idParam(clientId, "clientId"), keywords: keywordList(opts.keywords) };
+    for (const key of ["location", "language"]) {
+        const value = opts[key] == null ? "" : String(opts[key]).trim();
+        if (value) params[key] = value;
+    }
+    if (opts.refresh != null) params.refresh = !!opts.refresh;
+    return newAction(call, "getKeywordMetrics", params, { timeoutMs: KEYWORD_METRICS_TIMEOUT_MS });
 }
 
 // api.js reads ids as text; send a clean integer string and refuse anything else locally.

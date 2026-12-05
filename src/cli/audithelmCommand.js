@@ -19,6 +19,7 @@ const USAGE = [
     "  palsync audithelm striking-distance [clientId] [--min-impressions 100] [--min-pos 8] [--max-pos 20] [--json]",
     "  palsync audithelm crawl-pages [clientId] [--json]",
     "  palsync audithelm dataforseo [clientId] [--json]",
+    "  palsync audithelm keyword-metrics [clientId] <keyword...> [--location <name|code>] [--language <lang>] [--refresh] [--json]",
     "  palsync audithelm update-finding <findingId> [--status <s>] [--assignee <profileId>] [--note <text>] [--dismiss-reason <text>] [--json]",
     "  palsync audithelm recheck [clientId] [--json]",
     "  palsync audithelm link-checks [clientId] [--all] [--json]",
@@ -27,6 +28,7 @@ const USAGE = [
     "",
     "clientId defaults to the client linked to the workspace (--dir or cwd) by `palsync audithelm link`.",
     "link-checks shows only broken links (non-OK state or HTTP >= 400); --all shows every link.",
+    "keyword-metrics takes one keyword per argument, so commas stay inside a keyword; a first argument that is a number is the clientId.",
     "login without --api-key-file asks for the ahk_ key with a hidden prompt. Saved values live in the OS keychain.",
     "Config order: env vars, then the saved login, then (user/pass only) the workspace's palsync CloudPiston login.",
     "Environment: AUDITHELM_CP_USER, AUDITHELM_CP_PASS (web service Basic Auth), AUDITHELM_API_KEY (ahk_ workspace key),",
@@ -37,9 +39,10 @@ const VALUE_FLAGS = {
     "--min-impressions": "minImpressions", "--min-pos": "minPos", "--max-pos": "maxPos",
     "--status": "status", "--assignee": "assignee", "--note": "note", "--dismiss-reason": "dismissReason",
     "--dir": "dir", "--domain": "domain", "--url": "url", "--endpoint": "endpoint",
+    "--location": "location", "--language": "language",
     "--api-key-file": "apiKeyFile", "--user-file": "userFile", "--pass-file": "passFile"
 };
-const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "recheck", "link-checks", "page-facts"];
+const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "keyword-metrics", "recheck", "link-checks", "page-facts"];
 const LOCAL_SUBS = ["login", "logout", "link", "status"];
 
 function parse(argv) {
@@ -50,6 +53,7 @@ function parse(argv) {
         const flag = a.startsWith("--") && eq > 0 ? a.slice(0, eq) : a;
         if (a === "--json") out.json = true;
         else if (a === "--all") out.all = true;
+        else if (a === "--refresh") out.refresh = true;
         else if (a === "--help" || a === "-h") out.help = true;
         else if (VALUE_FLAGS[flag]) {
             const value = eq > 0 && a.startsWith("--") ? a.slice(eq + 1) : argv[++i];
@@ -62,6 +66,13 @@ function parse(argv) {
 }
 
 function line(text) { process.stdout.write(text + "\n"); }
+
+// keyword-metrics: a leading positive integer is the clientId; every other value is one keyword.
+function positionalKeywords(positional) {
+    const keywords = positional.slice();
+    const clientId = keywords.length && /^[1-9][0-9]*$/.test(keywords[0]) ? keywords.shift() : undefined;
+    return { clientId, keywords };
+}
 
 const HUMAN = {
     clients(r) {
@@ -113,6 +124,19 @@ const HUMAN = {
         line("DataForSEO " + d.period + " (check " + d.checkId + ", " + d.completedAt + ")");
         line("  Backlinks " + (b.backlinks || 0) + ", referring domains " + (b.referringDomains || 0) + " (+" + (b.newReferringDomains || 0) + "/-" + (b.lostReferringDomains || 0) + "), rank " + (b.rank || 0));
         for (const p of d.pageSpeed || []) line("  lab " + (p.labState === "complete" ? p.labScore : p.labState) + "  " + p.url);
+    },
+    "keyword-metrics"(r) {
+        line(r.rows.length + " keyword(s), volume location " + (r.location || "-") + ", difficulty location " + (r.difficultyLocation || "-") + ", cost " + (r.cost == null ? 0 : r.cost));
+        for (const row of r.rows || []) {
+            const difficulty = row.keywordDifficulty == null
+                ? (row.difficultyError ? "error: " + row.difficultyError : "null")
+                : row.keywordDifficulty;
+            line("  " + row.keyword + "  volume " + (row.searchVolume == null ? "null" : row.searchVolume) +
+                ", monthly " + (row.monthlySearches == null ? "-" : row.monthlySearches) +
+                ", cpc " + (row.cpc == null ? "-" : row.cpc) +
+                ", competition " + (row.competition || "-") +
+                ", difficulty " + difficulty + (row.fromCache ? " (cached)" : ""));
+        }
     },
     "update-finding"(r) {
         line("Finding " + r.findingId + (r.changed ? " updated: " + JSON.stringify(r.changes) : " unchanged."));
@@ -306,7 +330,10 @@ async function run(argv, { env = process.env, fetchImpl, keychain, resolvePasswo
             return e && e.code === "invalid_input" ? 2 : 1;
         }
     }
-    let id = opts.positional[0];
+    // keyword-metrics takes one positional per keyword, so a keyword may contain a comma. A first
+    // positional that is a positive integer is the clientId; otherwise the linked client is used.
+    const metrics = sub === "keyword-metrics" ? positionalKeywords(opts.positional) : null;
+    let id = metrics ? metrics.clientId : opts.positional[0];
     if (sub === "update-finding" && !id) { process.stderr.write(sub + " needs an id.\n\n" + USAGE + "\n"); return 2; }
     const client = createClient(Object.assign({ config: audithelmConfig(env, { workspaceDir, keychain, resolvePassword }) }, fetchImpl ? { fetchImpl } : {}));
     let result;
@@ -317,6 +344,7 @@ async function run(argv, { env = process.env, fetchImpl, keychain, resolvePasswo
         else if (sub === "striking-distance") result = await client.strikingDistance(id, opts);
         else if (sub === "crawl-pages") result = await client.crawlPages(id);
         else if (sub === "dataforseo") result = await client.dataForSeo(id);
+        else if (sub === "keyword-metrics") result = await client.keywordMetrics(id, { keywords: metrics.keywords, location: opts.location, language: opts.language, refresh: opts.refresh });
         else if (sub === "link-checks") result = await client.linkChecks(id, { brokenOnly: !opts.all });
         else if (sub === "page-facts") result = await client.pageFacts(id, { url: opts.url });
         else if (sub === "requirements") result = await client.requirements(opts.positional.join(","));
