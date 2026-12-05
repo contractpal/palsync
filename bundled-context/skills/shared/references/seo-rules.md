@@ -20,11 +20,12 @@ tell the user to run `/audithelm-init`. Do not guess a clientId.
 - **MCP (`palsync` server):** `audithelm_clients`, `audithelm_triage {all?}`,
   `audithelm_striking_distance {minImpressions?=100, minPos?=8, maxPos?=20}`, `audithelm_crawl_pages`,
   `audithelm_dataforseo`, `audithelm_keyword_metrics {keywords, location?, language?, refresh?}`,
+  `audithelm_keyword_ideas {mode, seeds?, domain?, competitorDomain?, location?, language?, limit?, minVolume?, refresh?}`,
   `audithelm_update_finding {findingId, status?, assignee?, note?, dismissReason?}`,
   `audithelm_recheck`, and the fix-data reads `audithelm_link_checks {brokenOnly?=true}`,
   `audithelm_page_facts {url?}`, `audithelm_requirements {reqIds?}`. Omit `clientId`: the tools use
   the linked client.
-- **CLI fallback** (when the tools are not listed): `palsync audithelm triage|striking-distance|crawl-pages|dataforseo|keyword-metrics|recheck|link-checks|page-facts|requirements --json`
+- **CLI fallback** (when the tools are not listed): `palsync audithelm triage|striking-distance|crawl-pages|dataforseo|keyword-metrics|keyword-ideas|recheck|link-checks|page-facts|requirements --json`
   and `palsync audithelm update-finding <findingId> [--status <s>] [--note <text>] [--dismiss-reason <text>] --json`.
 - **Local checks:** `palsync seo lint --dir . [--domain <host>] --json`, `palsync seo schema --dir . --json`,
   `palsync seo agentic --dir . --json`, and

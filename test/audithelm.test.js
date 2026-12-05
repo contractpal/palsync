@@ -501,9 +501,158 @@ test("CLI keyword-metrics: one positional per keyword keeps commas, linked clien
     }
 });
 
+// ---------------------------------------------------------------- keyword ideas
+
+const IDEAS = {
+    ok: true,
+    rows: [
+        {
+            keyword: "garage shelving systems", searchVolume: 320, monthlySearches: 310, cpc: 1.1, competition: "LOW",
+            keywordDifficulty: null, location: "Utah,United States", locationCode: "21133",
+            fetchedAt: "2026-12-04T10:00:00Z", fromCache: false, source: "google_ads",
+            seedKeyword: "garage shelving", domain: null, rankPosition: null, rankUrl: null
+        },
+        {
+            keyword: "wall mounted garage shelving", searchVolume: null, monthlySearches: null, cpc: null, competition: null,
+            keywordDifficulty: null, location: "Utah,United States", locationCode: "21133",
+            fetchedAt: "2026-12-04T10:00:00Z", fromCache: true, source: "google_ads",
+            seedKeyword: "garage shelving", domain: null, rankPosition: null, rankUrl: null
+        }
+    ],
+    cost: 0.09,
+    mode: "seeds",
+    location: "Utah,United States",
+    locationCode: "21133",
+    language: "en",
+    truncated: false
+};
+
+test("keywordIdeas: sends getKeywordIdeas with mode and seeds as an array and passes the response through", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordIdeas: { body: IDEAS } });
+    const res = await client.keywordIdeas(7, {
+        mode: "seeds",
+        seeds: ["garage shelving", "polished concrete, utah"],
+        location: "Utah",
+        language: "es",
+        limit: 50,
+        minVolume: 10,
+        refresh: true
+    });
+
+    assert.equal(fetchImpl.calls.length, 1);
+    const sent = fetchImpl.calls[0].body;
+    assert.equal(sent.action, "getKeywordIdeas");
+    assert.equal(sent.clientId, "7");
+    assert.equal(sent.mode, "seeds");
+    assert.deepEqual(sent.seeds, ["garage shelving", "polished concrete, utah"]);
+    assert.equal(sent.location, "Utah");
+    assert.equal(sent.language, "es");
+    assert.equal(sent.limit, 50);
+    assert.equal(sent.minVolume, 10);
+    assert.equal(sent.refresh, true);
+    assert.deepEqual(res, IDEAS);
+    assert.strictEqual(res.rows[1].searchVolume, null);
+});
+
+test("keywordIdeas: optional params are omitted, so the pal defaults apply", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordIdeas: { body: { ok: true, rows: [] } } });
+    await client.keywordIdeas(7, { mode: "site" });
+
+    const sent = fetchImpl.calls[0].body;
+    for (const key of ["domain", "competitorDomain", "location", "language", "limit", "minVolume", "refresh", "seeds"]) {
+        assert.equal(key in sent, false, key + " was sent");
+    }
+});
+
+test("keywordIdeas: site and competitor_ranked send domain; gap sends competitorDomain", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordIdeas: { body: { ok: true, rows: [] } } });
+    await client.keywordIdeas(7, { mode: "site", domain: "acme.test" });
+    await client.keywordIdeas(7, { mode: "competitor_ranked", domain: "acme.test" });
+    await client.keywordIdeas(7, { mode: "gap", competitorDomain: "rival.test" });
+
+    assert.equal(fetchImpl.calls[0].body.domain, "acme.test");
+    assert.equal(fetchImpl.calls[1].body.domain, "acme.test");
+    assert.equal(fetchImpl.calls[2].body.competitorDomain, "rival.test");
+    assert.equal("domain" in fetchImpl.calls[2].body, false);
+});
+
+test("keywordIdeas: an invalid mode is bad_mode and sends nothing", async () => {
+    const { fetchImpl, client } = clientFor({});
+    await expectCode(client.keywordIdeas(7, {}), "bad_mode");
+    await expectCode(client.keywordIdeas(7, { mode: "bogus" }), "bad_mode");
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
+test("keywordIdeas: more than 20 seeds is seed_cap and no seeds is invalid_input, sending nothing", async () => {
+    const { fetchImpl, client } = clientFor({});
+    const seeds = Array.from({ length: 21 }, (_, i) => "seed " + i);
+    await expectCode(client.keywordIdeas(7, { mode: "seeds", seeds }), "seed_cap");
+    await expectCode(client.keywordIdeas(7, { mode: "seeds", seeds: [] }), "invalid_input");
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
+test("keywordIdeas: competitor_ranked needs domain and gap needs competitorDomain, bad_domain with no request", async () => {
+    const { fetchImpl, client } = clientFor({});
+    await expectCode(client.keywordIdeas(7, { mode: "competitor_ranked" }), "bad_domain");
+    await expectCode(client.keywordIdeas(7, { mode: "gap" }), "bad_domain");
+    assert.equal(fetchImpl.calls.length, 0);
+});
+
+test("keywordIdeas: an older AuditHelm without the action says to update it", async () => {
+    const { client } = clientFor({ getKeywordIdeas: { body: { ok: false, error: "unknown_action" } } });
+    await assert.rejects(client.keywordIdeas(7, { mode: "seeds", seeds: ["seo audit"] }), err => {
+        assert.equal(err.code, "unknown_action");
+        assert.match(err.message, /Update the deployed AuditHelm/);
+        return true;
+    });
+});
+
+test("CLI keyword-ideas: one positional per seed keeps commas, linked client, flags reach the action", async () => {
+    const ws = tmpWorkspace();
+    credentials.writeLink(ws, { clientId: 7, host: "acme.test" });
+    const options = fetchImpl => ({ env: ENV, fetchImpl, keychain: NO_KEYCHAIN, resolvePassword: () => ({ password: null, source: null }) });
+    try {
+        const fetchImpl = fakeFetch({ getKeywordIdeas: { body: IDEAS } });
+        const r = await cli(["keyword-ideas", "garage shelving", "polished concrete, utah", "--mode", "seeds",
+            "--location", "Utah", "--language", "es", "--limit", "50", "--min-volume", "10", "--refresh", "--json", "--dir", ws], options(fetchImpl));
+        assert.equal(r.code, 0, r.stderr);
+        const sent = fetchImpl.calls[0].body;
+        assert.equal(sent.clientId, "7");
+        assert.equal(sent.mode, "seeds");
+        assert.deepEqual(sent.seeds, ["garage shelving", "polished concrete, utah"]);
+        assert.equal(sent.location, "Utah");
+        assert.equal(sent.language, "es");
+        assert.equal(sent.limit, 50);
+        assert.equal(sent.minVolume, 10);
+        assert.equal(sent.refresh, true);
+        assert.deepEqual(JSON.parse(r.stdout), IDEAS);
+
+        const explicit = fakeFetch({ getKeywordIdeas: { body: IDEAS } });
+        const r2 = await cli(["keyword-ideas", "9", "--mode", "site", "--domain", "acme.test", "--json", "--dir", ws], options(explicit));
+        assert.equal(r2.code, 0, r2.stderr);
+        assert.equal(explicit.calls[0].body.clientId, "9");
+        assert.equal(explicit.calls[0].body.mode, "site");
+        assert.equal(explicit.calls[0].body.domain, "acme.test");
+        assert.equal("seeds" in explicit.calls[0].body, false);
+
+        const ranked = Object.assign({}, IDEAS, {
+            mode: "competitor_ranked",
+            rows: [Object.assign({}, IDEAS.rows[0], { rankPosition: 4, rankUrl: "https://acme.test/shelving" })]
+        });
+        const human = await cli(["keyword-ideas", "--mode", "competitor_ranked", "--domain", "acme.test", "--dir", ws],
+            options(fakeFetch({ getKeywordIdeas: { body: ranked } })));
+        assert.equal(human.code, 0, human.stderr);
+        assert.match(human.stdout, /garage shelving systems {2}volume 320/);
+        assert.match(human.stdout, /rank 4 https:\/\/acme\.test\/shelving/);
+        assert.match(human.stdout, /cost 0.09/);
+    } finally {
+        fs.rmSync(ws, { recursive: true, force: true });
+    }
+});
+
 // ---------------------------------------------------------------- MCP tools
 
-test("audithelmTools: none without the three env vars, eleven when all three are set", () => {
+test("audithelmTools: none without the three env vars, twelve when all three are set", () => {
     assert.deepEqual(audithelmTools({}, ENV_ONLY), []);
     assert.deepEqual(audithelmTools({ AUDITHELM_CP_USER: USER, AUDITHELM_CP_PASS: PASS }, ENV_ONLY), []);
 
@@ -512,6 +661,7 @@ test("audithelmTools: none without the three env vars, eleven when all three are
         "audithelm_clients",
         "audithelm_crawl_pages",
         "audithelm_dataforseo",
+        "audithelm_keyword_ideas",
         "audithelm_keyword_metrics",
         "audithelm_link_checks",
         "audithelm_page_facts",
@@ -521,6 +671,11 @@ test("audithelmTools: none without the three env vars, eleven when all three are
         "audithelm_triage",
         "audithelm_update_finding"
     ]);
+});
+
+test("audithelmTools: keyword_ideas is listed directly after keyword_metrics", () => {
+    const names = audithelmTools(ENV).map(t => t.name);
+    assert.equal(names[names.indexOf("audithelm_keyword_metrics") + 1], "audithelm_keyword_ideas");
 });
 
 test("audithelmTools: run uses ctx.audithelmClient and returns a JSON message", async () => {
@@ -580,6 +735,39 @@ test("audithelmTools: the keyword_metrics input shape caps keywords at 1-1000 of
     assert.equal(shape.safeParse(["x".repeat(81)]).success, false);
 });
 
+test("audithelmTools: keyword_ideas passes its args and a spend-cap error becomes toolError with the hint", async () => {
+    const { fetchImpl, client } = clientFor({ getKeywordIdeas: { body: IDEAS } });
+    const tool = audithelmTools(ENV).find(t => t.name === "audithelm_keyword_ideas");
+    const out = await tool.run({ audithelmClient: client }, { clientId: 7, mode: "seeds", seeds: ["garage shelving"], limit: 50 });
+    assert.equal(out.ok, true);
+    assert.equal(fetchImpl.calls[0].body.mode, "seeds");
+    assert.deepEqual(fetchImpl.calls[0].body.seeds, ["garage shelving"]);
+    assert.equal(fetchImpl.calls[0].body.limit, 50);
+
+    const capped = clientFor({ getKeywordIdeas: { body: { ok: false, error: "spend_cap_client" } } });
+    const fail = await tool.run({ audithelmClient: capped.client }, { clientId: 7, mode: "seeds", seeds: ["garage shelving"] });
+    assert.equal(fail.toolError, true);
+    assert.equal(fail.error, "spend_cap_client");
+    assert.match(fail.message, /keyword spend cap/);
+});
+
+test("audithelmTools: the keyword_ideas input shape enforces its modes and limits", () => {
+    const tool = audithelmTools(ENV).find(t => t.name === "audithelm_keyword_ideas");
+    const shape = tool.inputShape;
+    assert.equal(shape.mode.safeParse("seeds").success, true);
+    assert.equal(shape.mode.safeParse("bogus").success, false);
+    assert.equal(shape.seeds.safeParse(Array.from({ length: 20 }, (_, i) => "seed " + i)).success, true);
+    assert.equal(shape.seeds.safeParse(Array.from({ length: 21 }, (_, i) => "seed " + i)).success, false);
+    assert.equal(shape.seeds.safeParse([]).success, false);
+    assert.equal(shape.seeds.safeParse(["x".repeat(80)]).success, true);
+    assert.equal(shape.seeds.safeParse(["x".repeat(81)]).success, false);
+    assert.equal(shape.limit.safeParse(1000).success, true);
+    assert.equal(shape.limit.safeParse(1001).success, false);
+    assert.equal(shape.limit.safeParse(0).success, false);
+    assert.equal(shape.minVolume.safeParse(0).success, true);
+    assert.equal(shape.minVolume.safeParse(-1).success, false);
+});
+
 test("MCP server: audithelm_* tools are listed only when AuditHelm is configured", async () => {
     const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
@@ -599,5 +787,5 @@ test("MCP server: audithelm_* tools are listed only when AuditHelm is configured
     }
     assert.deepStrictEqual(await listed({}), []);
     const configured = await listed({ AUDITHELM_CP_USER: "user", AUDITHELM_CP_PASS: "pass", AUDITHELM_API_KEY: "ahk_test" });
-    assert.equal(configured.length, 11);
+    assert.equal(configured.length, 12);
 });

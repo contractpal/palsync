@@ -11,7 +11,12 @@ const DEFAULT_TIMEOUT_MS = 30000;
 // getKeywordMetrics can run two DataForSEO live requests (Google Ads volume + Labs difficulty) in one
 // pal call, so it gets a longer timeout without changing the default for every other call.
 const KEYWORD_METRICS_TIMEOUT_MS = 90000;
+// getKeywordIdeas can run several paid DataForSEO requests (Google Ads ideas, Labs ranked keywords,
+// Labs intersections) in one pal call, so it gets an even longer timeout.
+const KEYWORD_IDEAS_TIMEOUT_MS = 120000;
 const KEYWORD_LIMIT = 1000;
+const SEED_LIMIT = 20;
+const KEYWORD_IDEA_MODES = ["seeds", "site", "competitor_ranked", "gap"];
 
 // AuditHelm's fixed error vocabulary (api.js agentError).
 const ERROR_HINTS = {
@@ -21,8 +26,11 @@ const ERROR_HINTS = {
     check_already_running: "A check is already running or queued for this client (check_already_running).",
     keyword_cap: "At most 1,000 keywords per call (keyword_cap). Split the list into batches.",
     bad_keyword: "A keyword is invalid (bad_keyword): max 80 characters and 10 words; the message names it.",
+    bad_mode: "mode must be seeds, site, competitor_ranked, or gap (bad_mode).",
+    bad_domain: "domain/competitorDomain must be a host like example.com (bad_domain).",
+    seed_cap: "1-20 seeds per call (seed_cap).",
     bad_location: "Unknown location (bad_location). Use a Google Ads location name like \"Utah\" or \"Provo,Utah,United States\", or a location code.",
-    spend_cap_client: "This client's monthly keyword-metrics cap is reached (spend_cap_client). Raise clients.keywordMetricsMonthlyCapUsd or wait for next month.",
+    spend_cap_client: "This client's monthly keyword spend cap is reached (spend_cap_client). Raise clients.keywordMetricsMonthlyCapUsd or wait for next month.",
     spend_cap_workspace: "The workspace's monthly DataForSEO cap is reached (spend_cap_workspace). Raise the workspace cap or wait for next month.",
     provider_error: "DataForSEO failed (provider_error). Retry later; cached rows cost nothing.",
     not_configured: "AuditHelm has no DataForSEO credentials for keyword metrics (not_configured). Set the pal settings DataForSeoApiLogin and DataForSeoApiPassword."
@@ -165,6 +173,7 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
         crawlPages: clientId => call("getCrawlPages", { clientId: idParam(clientId, "clientId") }),
         dataForSeo: clientId => call("getDataForSeo", { clientId: idParam(clientId, "clientId") }),
         keywordMetrics: (clientId, opts) => keywordMetrics(call, clientId, opts),
+        keywordIdeas: (clientId, opts) => keywordIdeas(call, clientId, opts),
         triage: (clientId, opts) => triage(call, clientId, opts),
         strikingDistance: (clientId, opts) => strikingDistance(call, clientId, opts),
         updateFinding: args => updateFinding(call, args),
@@ -175,8 +184,9 @@ function createClient({ config = audithelmConfig(), fetchImpl = globalThis.fetch
     };
 }
 
-// The fix-data actions (getLinkChecks, getPageFacts, getRequirements) and getKeywordMetrics are newer
-// than some deployed AuditHelm pals. There, unknown_action means the pal must be updated, so say that.
+// The fix-data actions (getLinkChecks, getPageFacts, getRequirements) and getKeywordMetrics /
+// getKeywordIdeas are newer than some deployed AuditHelm pals. There, unknown_action means the pal
+// must be updated, so say that.
 async function newAction(call, action, params, options) {
     try {
         return await call(action, params, options);
@@ -222,15 +232,28 @@ async function requirements(call, reqIds) {
     return newAction(call, "getRequirements", list.length ? { reqIds: list.join(",") } : {});
 }
 
-// Keywords go as a JSON array: a keyword may contain a comma. The pal validates each keyword and the
-// location; only the count is refused here, before any paid request.
-function keywordList(value) {
-    const list = (Array.isArray(value) ? value : [value])
+// Keywords and seeds go as a JSON array: a value may contain a comma. The pal validates each value;
+// only the count is refused here, before any paid request.
+function stringList(value) {
+    return (Array.isArray(value) ? value : [value])
         .map(k => String(k == null ? "" : k).trim())
         .filter(Boolean);
+}
+
+function keywordList(value) {
+    const list = stringList(value);
     if (!list.length) throw new AuditHelmError("invalid_input", "Give at least one keyword.");
     if (list.length > KEYWORD_LIMIT) {
         throw new AuditHelmError("keyword_cap", "At most " + KEYWORD_LIMIT + " keywords per call; got " + list.length + ".");
+    }
+    return list;
+}
+
+function seedList(value) {
+    const list = stringList(value);
+    if (!list.length) throw new AuditHelmError("invalid_input", "Give at least one seed keyword for mode seeds.");
+    if (list.length > SEED_LIMIT) {
+        throw new AuditHelmError("seed_cap", "At most " + SEED_LIMIT + " seeds per call; got " + list.length + ".");
     }
     return list;
 }
@@ -243,6 +266,44 @@ async function keywordMetrics(call, clientId, opts = {}) {
     }
     if (opts.refresh != null) params.refresh = !!opts.refresh;
     return newAction(call, "getKeywordMetrics", params, { timeoutMs: KEYWORD_METRICS_TIMEOUT_MS });
+}
+
+async function keywordIdeas(call, clientId, opts = {}) {
+    const mode = String(opts.mode == null ? "" : opts.mode).trim();
+    if (!KEYWORD_IDEA_MODES.includes(mode)) throw new AuditHelmError("bad_mode", ERROR_HINTS.bad_mode);
+    const params = { clientId: idParam(clientId, "clientId"), mode };
+    if (mode === "seeds") {
+        params.seeds = seedList(opts.seeds);
+    } else if (mode === "site") {
+        const domain = opts.domain == null ? "" : String(opts.domain).trim();
+        if (domain) params.domain = domain;
+    } else if (mode === "competitor_ranked") {
+        const domain = opts.domain == null ? "" : String(opts.domain).trim();
+        if (!domain) throw new AuditHelmError("bad_domain", "domain is required for mode competitor_ranked. " + ERROR_HINTS.bad_domain);
+        params.domain = domain;
+    } else if (mode === "gap") {
+        const competitorDomain = opts.competitorDomain == null ? "" : String(opts.competitorDomain).trim();
+        if (!competitorDomain) throw new AuditHelmError("bad_domain", "competitorDomain is required for mode gap. " + ERROR_HINTS.bad_domain);
+        params.competitorDomain = competitorDomain;
+    }
+    for (const key of ["location", "language"]) {
+        const value = opts[key] == null ? "" : String(opts[key]).trim();
+        if (value) params[key] = value;
+    }
+    if (opts.limit != null) {
+        const limit = Number(opts.limit);
+        if (!Number.isInteger(limit) || limit < 1 || limit > KEYWORD_LIMIT) {
+            throw new AuditHelmError("invalid_input", "limit must be an integer from 1 to " + KEYWORD_LIMIT + ".");
+        }
+        params.limit = limit;
+    }
+    if (opts.minVolume != null) {
+        const minVolume = Number(opts.minVolume);
+        if (!Number.isFinite(minVolume) || minVolume < 0) throw new AuditHelmError("invalid_input", "minVolume must be a non-negative number.");
+        params.minVolume = minVolume;
+    }
+    if (opts.refresh != null) params.refresh = !!opts.refresh;
+    return newAction(call, "getKeywordIdeas", params, { timeoutMs: KEYWORD_IDEAS_TIMEOUT_MS });
 }
 
 // api.js reads ids as text; send a clean integer string and refuse anything else locally.

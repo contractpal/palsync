@@ -310,12 +310,13 @@ test("MCP tools: a missing clientId uses the workspace link; with none it is inv
     const { createClient } = require("../src/core/audithelm");
     const ws = tmpWorkspace();
     credentials.writeLink(ws, { clientId: 5, host: "example.com" });
-    for (const name of ["audithelm_triage", "audithelm_striking_distance", "audithelm_crawl_pages", "audithelm_dataforseo", "audithelm_keyword_metrics", "audithelm_recheck", "audithelm_link_checks", "audithelm_page_facts"]) {
+    for (const name of ["audithelm_triage", "audithelm_striking_distance", "audithelm_crawl_pages", "audithelm_dataforseo", "audithelm_keyword_metrics", "audithelm_keyword_ideas", "audithelm_recheck", "audithelm_link_checks", "audithelm_page_facts"]) {
         const fetchImpl = fakeFetch({ getSearchConsole: { body: { ok: true, searchConsole: null } } });
         const client = createClient({ config: audithelmConfig(ENV), fetchImpl });
         const tool = AUDITHELM_TOOLS.find(t => t.name === name);
         assert.ok(tool.inputShape.clientId.isOptional(), name + " clientId must be optional");
-        const args = name === "audithelm_keyword_metrics" ? { keywords: ["seo audit"] } : {};
+        const args = name === "audithelm_keyword_metrics" ? { keywords: ["seo audit"] }
+            : name === "audithelm_keyword_ideas" ? { mode: "seeds", seeds: ["seo audit"] } : {};
         const out = await tool.run({ workspaceDir: ws, audithelmClient: client }, args);
         assert.equal(out.ok, true, name + ": " + out.message);
         for (const call of fetchImpl.calls) assert.equal(call.body.clientId, "5", name);

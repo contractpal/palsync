@@ -79,6 +79,21 @@ const AUDITHELM_TOOLS = [
         }, clientIdShape),
         { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         (client, a) => client.keywordMetrics(a.clientId, a)),
+    makeTool("audithelm_keyword_ideas", "New keyword ideas with real search volume",
+        "New keyword ideas with real Google search volume from 4 sources. mode seeds = Google Ads keywords_for_keywords; site = keywords_for_site; competitor_ranked = DataForSEO Labs ranked keywords with rankPosition/rankUrl; gap = keywords the competitor ranks for and the client does not. seeds: 1-20 seed keywords (max 80 characters each). domain is the site (defaults to the client's domain); competitorDomain is the competitor for gap. Google Ads modes use the client's state/city; Labs modes use the country and include difficulty. location is a state/city name like \"Utah\" or \"Provo,Utah,United States\" (a city needs its state), or a Google Ads location code; it defaults to the client's Maps state. Results are cached for 30 days (fromCache, cost 0), and volume also seeds the keyword_metrics cache. limit defaults to 200 (max 1000); minVolume drops rows below that volume. A null searchVolume means Google has no or low data: never treat it as 0. Ideas cost more than metrics ($0.09 per Google Ads call; Labs $0.012 + $0.00012 per row) and count toward the client keyword cap and the workspace DataForSEO cap. Use keyword_metrics for difficulty on a short list only." + LINKED,
+        Object.assign({
+            mode: z.enum(["seeds", "site", "competitor_ranked", "gap"]),
+            seeds: z.array(z.string().min(1).max(80)).min(1).max(20).optional(),
+            domain: z.string().optional(),
+            competitorDomain: z.string().optional(),
+            location: z.string().optional(),
+            language: z.string().optional(),
+            limit: z.number().int().min(1).max(1000).optional(),
+            minVolume: z.number().min(0).optional(),
+            refresh: z.boolean().optional()
+        }, clientIdShape),
+        { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+        (client, a) => client.keywordIdeas(a.clientId, a)),
     makeTool("audithelm_update_finding", "Update an AuditHelm finding",
         "Change a finding's status, assignee, or note. status Dismissed requires dismissReason. Statuses: Open, In progress, Awaiting client, Awaiting platform, Resolved, Dismissed.",
         {

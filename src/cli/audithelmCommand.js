@@ -20,6 +20,7 @@ const USAGE = [
     "  palsync audithelm crawl-pages [clientId] [--json]",
     "  palsync audithelm dataforseo [clientId] [--json]",
     "  palsync audithelm keyword-metrics [clientId] <keyword...> [--location <name|code>] [--language <lang>] [--refresh] [--json]",
+    "  palsync audithelm keyword-ideas [clientId] --mode <seeds|site|competitor_ranked|gap> [seed...] [--domain <host>] [--competitor <host>] [--location <name|code>] [--language <lang>] [--limit <n>] [--min-volume <n>] [--refresh] [--json]",
     "  palsync audithelm update-finding <findingId> [--status <s>] [--assignee <profileId>] [--note <text>] [--dismiss-reason <text>] [--json]",
     "  palsync audithelm recheck [clientId] [--json]",
     "  palsync audithelm link-checks [clientId] [--all] [--json]",
@@ -29,6 +30,7 @@ const USAGE = [
     "clientId defaults to the client linked to the workspace (--dir or cwd) by `palsync audithelm link`.",
     "link-checks shows only broken links (non-OK state or HTTP >= 400); --all shows every link.",
     "keyword-metrics takes one keyword per argument, so commas stay inside a keyword; a first argument that is a number is the clientId.",
+    "keyword-ideas: seeds mode takes 1-20 seeds, one per argument; --domain is for site/competitor_ranked, --competitor for gap, --limit defaults to 200.",
     "login without --api-key-file asks for the ahk_ key with a hidden prompt. Saved values live in the OS keychain.",
     "Config order: env vars, then the saved login, then (user/pass only) the workspace's palsync CloudPiston login.",
     "Environment: AUDITHELM_CP_USER, AUDITHELM_CP_PASS (web service Basic Auth), AUDITHELM_API_KEY (ahk_ workspace key),",
@@ -39,10 +41,11 @@ const VALUE_FLAGS = {
     "--min-impressions": "minImpressions", "--min-pos": "minPos", "--max-pos": "maxPos",
     "--status": "status", "--assignee": "assignee", "--note": "note", "--dismiss-reason": "dismissReason",
     "--dir": "dir", "--domain": "domain", "--url": "url", "--endpoint": "endpoint",
-    "--location": "location", "--language": "language",
+    "--location": "location", "--language": "language", "--mode": "mode",
+    "--competitor": "competitorDomain", "--limit": "limit", "--min-volume": "minVolume",
     "--api-key-file": "apiKeyFile", "--user-file": "userFile", "--pass-file": "passFile"
 };
-const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "keyword-metrics", "recheck", "link-checks", "page-facts"];
+const CLIENT_ID_SUBS = ["triage", "striking-distance", "crawl-pages", "dataforseo", "keyword-metrics", "keyword-ideas", "recheck", "link-checks", "page-facts"];
 const LOCAL_SUBS = ["login", "logout", "link", "status"];
 
 function parse(argv) {
@@ -136,6 +139,17 @@ const HUMAN = {
                 ", cpc " + (row.cpc == null ? "-" : row.cpc) +
                 ", competition " + (row.competition || "-") +
                 ", difficulty " + difficulty + (row.fromCache ? " (cached)" : ""));
+        }
+    },
+    "keyword-ideas"(r) {
+        line((r.rows || []).length + " idea(s), mode " + (r.mode || "-") + ", volume location " + (r.location || "-") +
+            ", language " + (r.language || "-") + ", cost " + (r.cost == null ? 0 : r.cost) + (r.truncated ? " (truncated)" : ""));
+        for (const row of r.rows || []) {
+            line("  " + row.keyword + "  volume " + (row.searchVolume == null ? "null" : row.searchVolume) +
+                ", cpc " + (row.cpc == null ? "-" : row.cpc) +
+                ", competition " + (row.competition || "-") +
+                (row.rankPosition == null ? "" : ", rank " + row.rankPosition + (row.rankUrl ? " " + row.rankUrl : "")) +
+                (row.fromCache ? " (cached)" : ""));
         }
     },
     "update-finding"(r) {
@@ -330,10 +344,12 @@ async function run(argv, { env = process.env, fetchImpl, keychain, resolvePasswo
             return e && e.code === "invalid_input" ? 2 : 1;
         }
     }
-    // keyword-metrics takes one positional per keyword, so a keyword may contain a comma. A first
-    // positional that is a positive integer is the clientId; otherwise the linked client is used.
-    const metrics = sub === "keyword-metrics" ? positionalKeywords(opts.positional) : null;
-    let id = metrics ? metrics.clientId : opts.positional[0];
+    // keyword-metrics and keyword-ideas take one positional per keyword/seed, so a value may contain
+    // a comma. A first positional that is a positive integer is the clientId; otherwise the linked
+    // client is used.
+    const listSub = sub === "keyword-metrics" || sub === "keyword-ideas";
+    const list = listSub ? positionalKeywords(opts.positional) : null;
+    let id = list ? list.clientId : opts.positional[0];
     if (sub === "update-finding" && !id) { process.stderr.write(sub + " needs an id.\n\n" + USAGE + "\n"); return 2; }
     const client = createClient(Object.assign({ config: audithelmConfig(env, { workspaceDir, keychain, resolvePassword }) }, fetchImpl ? { fetchImpl } : {}));
     let result;
@@ -344,7 +360,11 @@ async function run(argv, { env = process.env, fetchImpl, keychain, resolvePasswo
         else if (sub === "striking-distance") result = await client.strikingDistance(id, opts);
         else if (sub === "crawl-pages") result = await client.crawlPages(id);
         else if (sub === "dataforseo") result = await client.dataForSeo(id);
-        else if (sub === "keyword-metrics") result = await client.keywordMetrics(id, { keywords: metrics.keywords, location: opts.location, language: opts.language, refresh: opts.refresh });
+        else if (sub === "keyword-metrics") result = await client.keywordMetrics(id, { keywords: list.keywords, location: opts.location, language: opts.language, refresh: opts.refresh });
+        else if (sub === "keyword-ideas") result = await client.keywordIdeas(id, {
+            mode: opts.mode, seeds: list.keywords, domain: opts.domain, competitorDomain: opts.competitorDomain,
+            location: opts.location, language: opts.language, limit: opts.limit, minVolume: opts.minVolume, refresh: opts.refresh
+        });
         else if (sub === "link-checks") result = await client.linkChecks(id, { brokenOnly: !opts.all });
         else if (sub === "page-facts") result = await client.pageFacts(id, { url: opts.url });
         else if (sub === "requirements") result = await client.requirements(opts.positional.join(","));
