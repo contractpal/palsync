@@ -70,7 +70,7 @@ const AUDITHELM_TOOLS = [
         "Latest complete DataForSEO snapshot for a client: backlink totals and PageSpeed/Lighthouse lab scores." + LINKED,
         clientIdShape, READ, (client, a) => client.dataForSeo(a.clientId)),
     makeTool("audithelm_keyword_metrics", "Keyword search volume and difficulty",
-        "Google Ads search volume plus DataForSEO Labs keyword difficulty for 1-1000 keywords (max 80 characters each). location is a state/city name like \"Utah\" or \"Provo,Utah,United States\", or a Google Ads location code; it defaults to the client's Maps state. Difficulty is country-level. Results are cached for 30 days (fromCache, cost 0). A null searchVolume means Google has no or low data: never treat it as 0. Each client has a monthly keyword-metrics spend cap ($2 default) and the workspace has a DataForSEO cap; exceeding either is an error." + LINKED,
+        "Google Ads search volume plus DataForSEO Labs keyword difficulty for 1-1000 keywords (max 80 characters each). location is a state/city name like \"Utah\" or \"Provo,Utah,United States\" (a city needs its state), or a Google Ads location code; it defaults to the client's Maps state. Difficulty is country-level. Results are cached for 30 days (fromCache, cost 0). A null searchVolume means Google has no or low data: never treat it as 0. Each client has a monthly keyword-metrics spend cap ($2 default) and the workspace has a DataForSEO cap; exceeding either is an error." + LINKED,
         Object.assign({
             keywords: z.array(z.string().min(1).max(80)).min(1).max(1000),
             location: z.string().optional(),
