@@ -80,6 +80,7 @@ Check a task-specific skill:
 - Pages, fragments, `c:` tags → `palbuilder-frontend`
 - Background jobs, websockets → `palbuilder-realtime`
 - Email templates → `palbuilder-email`
-- Store settings or server-side HTTP → `palbuilder-data`
+- Publishing in the cloud app store (`storeSettings`) → `palbuilder-store`
+- Runtime pal settings (`pal.getSettings()`) or server-side HTTP → `palbuilder-data`
 
 Or the official API docs at https://secure.cloudpiston.com/cpal/cp-api/index.html.

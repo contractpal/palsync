@@ -148,4 +148,4 @@ async function run(_subcmd, args) {
     return 0;
 }
 
-module.exports = { run, register, pngSize };
+module.exports = { run, register, pngSize, withBrowser, dataUrl, asArray, MIME };

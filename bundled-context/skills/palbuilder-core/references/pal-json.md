@@ -9,7 +9,8 @@ It is JSON, not workflow JS — normal object/array literals are fine here.
 > values, and the `folders` registration pattern.
 >
 > Specific workflow-type usage patterns (writing a job, writing a transaction handler) live in
-> `palbuilder-workflow`. Store settings and server-side HTTP live in `palbuilder-data`.
+> `palbuilder-workflow`. App-store publishing (`storeSettings`) lives in `palbuilder-store`; runtime pal settings and
+> server-side HTTP live in `palbuilder-data`.
 
 ---
 
