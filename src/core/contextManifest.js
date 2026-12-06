@@ -16,6 +16,9 @@ function sha256(content) {
 }
 
 function section(name, stabilityClass, order, content, source, extra = {}) {
+    // Measure LF-normalized text: a Windows checkout (core.autocrlf) can hold CRLF on disk, which would
+    // otherwise change byte counts and hashes versus the LF the repo stores (and CI/macOS measure).
+    content = typeof content === "string" ? content.replace(/\r\n/g, "\n") : content;
     const bytes = Buffer.byteLength(content, "utf8");
     return Object.assign({
         name,
