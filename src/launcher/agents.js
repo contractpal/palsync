@@ -53,10 +53,22 @@ async function pick(prompt) {
     return opts.find(a => a.id === choice);
 }
 
+// Session display name so other Claude sessions (ListAgents) can find this one: "chip-<pal>" when
+// launched from Chip, "palsync-<pal>" from the command line. Only Claude Code supports -n.
+// No spaces/shell metacharacters: on Windows the spawn goes through a shell.
+function sessionName(palName, prefix) {
+    const base = String(palName || "").trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+    return base ? prefix + "-" + base : null;
+}
+function sessionArgs(agent, palName, prefix) {
+    const name = agent && agent.id === "claude-code" ? sessionName(palName, prefix) : null;
+    return name ? ["-n", name] : [];
+}
+
 // Spawn the agent in the workspace, handing over the terminal. Returns the child process.
-function launch(agent, { cwd, stdio = "inherit" } = {}) {
+function launch(agent, { cwd, stdio = "inherit", palName } = {}) {
     const useShell = process.platform === "win32"; // resolve .cmd shims on Windows
-    const child = spawn(agent.command, agent.args, { cwd, stdio, shell: useShell });
+    const child = spawn(agent.command, agent.args.concat(sessionArgs(agent, palName, "palsync")), { cwd, stdio, shell: useShell });
     child.on("error", (err) => {
         if (err && err.code === "ENOENT") {
             const manual = [agent.command].concat(agent.args || []).join(" ");
@@ -71,4 +83,4 @@ function launch(agent, { cwd, stdio = "inherit" } = {}) {
     return child;
 }
 
-module.exports = { AGENTS, available, pick, launch, resolve };
+module.exports = { AGENTS, available, pick, launch, resolve, sessionName, sessionArgs };

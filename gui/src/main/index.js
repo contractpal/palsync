@@ -848,6 +848,9 @@ ipcMain.handle("console:start", async (event, { palId, agentId, cwd, cols, rows 
     // agentLaunch.js's ensureMcpRegistered) — those reach its native extension only via the
     // spawned `pi` process's own environment, which its `...process.env` spread then forwards
     // down into the MCP child it spawns.
+    // Session name ("chip-<pal>") lets other Claude sessions find this one via ListAgents.
+    let sessionPalName = null;
+    try { sessionPalName = ((await palsyncfile.read(cwd)) || {}).palName; } catch (e) { /* name is cosmetic */ }
     const spawnEnv = agentId === "pi" ? agentLaunch.piSpawnEnv(chipSessionId) : undefined;
 
     try {
@@ -859,7 +862,7 @@ ipcMain.handle("console:start", async (event, { palId, agentId, cwd, cols, rows 
             // it until a later resize event happens to fire (the "resizing fixes it" bug: the
             // agent CLI wraps its interactive input box assuming the stale 80-col width while
             // xterm renders it into a much wider visible area, producing garbled/duplicated text).
-            { command: agent.command, args: agent.args, cwd, cols, rows, env: spawnEnv },
+            { command: agent.command, args: agent.args.concat(require("palsync/src/launcher/agents").sessionArgs(agent, sessionPalName || path.basename(cwd), "chip")), cwd, cols, rows, env: spawnEnv },
             data => { if (mainWindow) mainWindow.webContents.send("console:data:" + palId, data); },
             exitCode => { if (mainWindow) mainWindow.webContents.send("console:exit:" + palId, exitCode); }
         );

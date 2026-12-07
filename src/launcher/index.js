@@ -387,7 +387,7 @@ async function runRecent(entry, ctx, { explicitDir = ctx.explicitWorkspaceDir, t
     let child = null;
     if (ctx.autoLaunch) {
         log("opening " + agent.label + " in " + dir);
-        child = agents.launch(agent, { cwd: dir });
+        child = agents.launch(agent, { cwd: dir, palName: sel.pal.name });
     }
     return { result: { workspaceDir: dir, setupResult, agent, child, evalSpec: null } };
 }
@@ -566,7 +566,7 @@ async function runWizard(ctx, spec, resume) {
     let child = null;
     if (autoLaunch) {
         log("opening " + agent.label + " in " + dir);
-        child = agents.launch(agent, { cwd: dir });
+        child = agents.launch(agent, { cwd: dir, palName: sel.pal.name });
     }
 
     return { workspaceDir: dir, setupResult, agent, child, evalSpec: spec };
