@@ -1160,8 +1160,24 @@ const TOOLS = [
                 debug: safe.serverDebug || null
             });
             const projection = testEnvelopeProjection(source);
-            return Object.assign(testActionFields(safe),
+            const out = Object.assign(testActionFields(safe),
                 envelopeFields(ctx.workspaceDir, "pal_test", source, args, projection));
+            // A clean compile is accepted proof in pal-fix, so it leaves the same durable receipt
+            // as pal_exercise. Failures prove nothing and record nothing.
+            if (safe.validated) {
+                out.evidenceRecorded = appendToolEvidence(ctx.workspaceDir, {
+                    tool: "pal_test",
+                    palGuid: ctx.record.palGuid,
+                    marker: ctx.record.lastModifiedDate,
+                    sourceDigest: ctx.record.localHash || undefined,
+                    summary: String(safe.workflowName || safe.kind || "workflow").slice(0, 80),
+                    sessionId: evidenceSessionId(ctx)
+                });
+                if (!out.evidenceRecorded) out.message +=
+                    "\n\n⚠ Compile passed, but test evidence persistence failed. " +
+                    "palsync review check will not count this run.";
+            }
+            return out;
         }
     },
     {
@@ -1432,11 +1448,27 @@ const TOOLS = [
                 const saved = saveSummaryBody(ctx.workspaceDir, "pal_fetch", "fetch-expect-" + path, res);
                 const safe = Object.assign({}, res); delete safe.html;
                 const results = addExpectContext(res.html, chk.results);
-                return withServerDebug(ctx, Object.assign(safe, { pass: chk.pass, results, htmlFile: saved.filePath,
+                const out = Object.assign(safe, { pass: chk.pass, results, htmlFile: saved.filePath,
                     message: formatExpect("Fetched " + path, { status: res.status, bytes: res.bytes }, chk) +
                         "\n  title=" + JSON.stringify(res.title) +
                         (saved.filePath ? "\n  Full body saved to: " + saved.filePath : "") +
-                        expectBodyBlock(res.html, detail) }));
+                        expectBodyBlock(res.html, detail) });
+                // A passing assertion is accepted proof in pal-fix, so it leaves a durable receipt.
+                // Only when the caller gave assertions: a bare fetch proves routing, not content.
+                if (chk.pass) {
+                    out.evidenceRecorded = appendToolEvidence(ctx.workspaceDir, {
+                        tool: "pal_fetch",
+                        palGuid: ctx.record.palGuid,
+                        marker: ctx.record.lastModifiedDate,
+                        sourceDigest: ctx.record.localHash || undefined,
+                        summary: String(path).slice(0, 120),
+                        sessionId: evidenceSessionId(ctx)
+                    });
+                    if (!out.evidenceRecorded) out.message +=
+                        "\n\n⚠ Fetch assertions passed, but evidence persistence failed. " +
+                        "palsync review check will not count this run.";
+                }
+                return withServerDebug(ctx, out);
             }
             if (selector || maxChars) {
                 return withServerDebug(ctx, htmlRegionResult(res, {

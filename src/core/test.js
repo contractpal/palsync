@@ -115,7 +115,7 @@ function buildPreviewUrl(session, token, kind, profileId, workflowName, action) 
 //             refreshResolvedPal) to skip lock.acquireByGuid's own full-account resolve walk —
 //             callers that run this repeatedly against the same pal (e.g. Chip's ribbon) should
 //             cache and pass this back in. Optional; omitting it is the original behavior.
-// Returns { ran, kind, success, validated, validation, profiles, _previewUrl, blocked }.
+// Returns { ran, kind, workflowName, success, validated, validation, profiles, _previewUrl, blocked }.
 // _previewUrl is underscored to signal "internal, do not surface" — the tool layer opens it and
 // drops it from the response.
 async function runTest(session, guid, { kind, workflowName, resolved, preferAction, action, profileId: requestedProfileId, transactionMode } = {}) {
@@ -191,13 +191,16 @@ async function runTest(session, guid, { kind, workflowName, resolved, preferActi
     // as jobId instead of going through buildPreviewUrl's cp-auth wrapping (which IS real
     // credential material for the other kinds and must stay internal-only, see rawToken below).
     const isJob = chosen.kind === "console-system";
+    // The workflow this Test actually runs (null for WEB, which has no per-workflow selection).
+    // Same name the preview URL carries; reported so callers can label the evidence they record.
+    const selectedWorkflowName = chosen.kind === "web" ? null
+        : (hasWorkflowName ? normalizedRequested : (chosen.files[0] ? normalizeWorkflowName(chosen.files[0]) : "main"));
 
     let previewUrl = null;
     // Keep preview construction strict for renderable workflows, but never let an enrichment
     // failure change the server's compile verdict.
     if (!isJob && validated && launchUrl && !transactionBlocked) {
-        const wfName = chosen.kind === "web" ? null
-            : (hasWorkflowName ? normalizedRequested : (chosen.files[0] ? normalizeWorkflowName(chosen.files[0]) : "main"));
+        const wfName = selectedWorkflowName;
         // An explicit pick (Chip's Test dialog) wins; otherwise the first profile, as before.
         const profileId = chosen.kind === "web" ? null
             : (requestedProfileId || (profiles[0] && profiles[0].profileId));
@@ -210,6 +213,7 @@ async function runTest(session, guid, { kind, workflowName, resolved, preferActi
 
     return {
         ran: true, kind: chosen.kind, endpoint: chosen.endpoint, success, validated,
+        workflowName: selectedWorkflowName,
         validation, messages, profiles: profiles.map(p => ({ name: p.profileName, id: p.profileId })),
         availableKinds: avail.map(a => a.kind),
         transactionBlocked,
