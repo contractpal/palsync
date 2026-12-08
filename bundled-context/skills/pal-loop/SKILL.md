@@ -33,9 +33,10 @@ PalBuilder syntax from generic web knowledge.
   contracts, and "push, then report files changed and pushes; do not claim behavior".
 - **Verifier:** a **new** subagent with no conversation history, given only GOAL.md and this
   instruction: "run `pal_exercise {"check":"<id>"}` for every scripted check, judge each
-  review-only check from `pal_screenshot` captures (desktop + mobile) against
-  `palbuilder-frontend/references/ui-quality.md`, run `pal_validate` and `pal_test` for each
-  workflow, do not edit files, return PASS/FAIL per check with the tool output for each FAIL."
+  review-only check from `pal_screenshot` captures (one affected viewport; desktop and mobile
+  at Thorough, or when a check sentence names both views) against the `palbuilder-frontend`
+  UI bar, run `pal_test` for each workflow, do not edit files, return PASS/FAIL per check with
+  the tool output for each FAIL."
 
 No subagents available → you do both roles, and still verify against GOAL.md, not memory.
 
@@ -57,9 +58,9 @@ start → plan → build (builder) → push → verify (verifier) → fix (same 
 ### 2. Plan
 
 Read GOAL.md and the workspace. Decide the data, workflows, pages, and fragments, and the
-order to build them in. Load the owning skills just in time: `palbuilder-frontend` (with
-`references/ui-quality.md`), `palbuilder-workflow`, `palbuilder-data`, and any other surface
-skill. Before creating the first page, fragment, script, style, workflow, or dataset, read
+order to build them in. Load the owning skills just in time: `palbuilder-frontend` (with its
+UI bar), `palbuilder-workflow`, `palbuilder-data`, and any other surface skill.
+Before creating the first page, fragment, script, style, workflow, or dataset, read
 `../palbuilder-core/references/pal-json.md`: every created Pal object uses its typed manifest wrapper
 (`{ "string", "<Type>": {...} }`); never guess or flatten it. Dataset field
 types: `../pal-spec/references/palbuilder-types.md`. New pal: start
@@ -77,8 +78,9 @@ diff`) for scope, duplication, and contract names before you verify.
 
 ### 4. Verify
 
-Runtime tools see only the pushed version: push first. Run `pal_validate` and the cheap
-checks yourself after each builder slice. When a slice covers checks, run their
+Runtime tools see only the pushed version: push first, and push each slice — the push is the
+lint gate. Run the cheap checks yourself after each builder slice. Use `pal_validate` only to
+reproduce a bug or to check without pushing. When a slice covers checks, run their
 `pal_exercise {"check":"<id>"}` yourself; for the final verification, start the fresh-context
 verifier. [references/verify-mechanics.md](references/verify-mechanics.md) explains how to read
 screenshot, exercise, and dataset results.

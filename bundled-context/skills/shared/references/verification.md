@@ -1,7 +1,7 @@
 # Verification policy — the single source of truth
 
-Every skill defers to this file for *how much* to check and *when* to review. Do not restate a
-proof ladder anywhere else.
+Every skill defers to this file for *how much* to check and *when* to review. A skill may give
+its own short shape of this policy, but it must not contradict it.
 
 Two saved user settings (`palsync settings`, stored in `~/.palsync/config.json`):
 
@@ -58,7 +58,9 @@ already validated, and an exercise already starts with a fresh server compile.
 ## Final review
 
 `pal-review` is a real, independent, fresh-context review — it is powerful and unchanged. It
-runs **at the end of the work, once, or never**. Never mid-build.
+runs **at the end of the work, once, or never**. Never mid-build. It is the independent final
+review and an explicit exception to the level above: it runs its own full gates regardless of
+verification level.
 
 - **off** — do not run it, and do not ask.
 - **ask** (default) — finish, then offer: *"Implementation complete. Run a final review?"*

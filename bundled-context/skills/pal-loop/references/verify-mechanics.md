@@ -19,7 +19,7 @@ text only: markup/CSS/JS/responsive/interactive changes need real browser eviden
 ## Screenshots
 
 A clean capture has `renderError:null`, loaded CSS, zero pal-content audit errors, and a pixel
-critique against `palbuilder-frontend/references/ui-quality.md`. Fix the highest-impact failures, push,
+critique against the `palbuilder-frontend` UI bar. Fix the highest-impact failures, push,
 re-capture. After a single-class/attribute fix, `pal_push`; if its server notes are clean, skip
 a duplicate `pal_test` and re-check with `pal_screenshot imageless:true`. Apply
 `../../shared/references/console-chrome-exception.md` only with quoted sample evidence.
@@ -27,9 +27,11 @@ a duplicate `pal_test` and re-check with `pal_screenshot imageless:true`. Apply
 ## Polish
 
 After a visible-UI change passes verification, critique only the screenshots verification already
-took; polish never adds captures. A new page or layout change verifies at desktop + mobile, so
-its polish covers both; a small styling edit polishes against its single capture. List concrete
-issues against `ui-quality.md` and the chosen layout reference, plus any console/runtime errors
+took; polish never adds captures. A new page or layout change verifies at one affected viewport
+under Standard (desktop and mobile at Thorough, or when a check sentence names both views), so its
+polish covers what verification captured; a small styling edit polishes against its single
+capture. List concrete issues against the `palbuilder-frontend` UI bar and the chosen layout
+reference, plus any console/runtime errors
 in the result, as a numbered list. None → done. Otherwise fix all in one edit, push once,
 re-screenshot once, then done. One polish iteration per change; touch only the changed files;
 failure path is unchanged.

@@ -144,13 +144,26 @@ prefer external `scripts/*.js` or safe string construction, and read `platform-f
 
 One shared stylesheet per pal (`styles/styles.css`). Reuse an existing class before adding one; no
 inline `style=`; a value used more than once becomes a CSS custom property. Put a new class next
-to related ones and never add a near-duplicate of an existing class. For any visible UI work, read
-`references/ui-quality.md` and check the render against it.
+to related ones and never add a near-duplicate of an existing class. For any visible UI work,
+check the render against the UI bar below.
 
 **Layout choice (new screens).** User-provided references or the spec's `look & feel` are the
 design authority. Otherwise, before markup, name one well-known product pattern for this screen
 type (e.g. list + detail panel, board, dense table, wizard) and why it fits the user's main task;
 then compare the render against that choice. Skip for small edits to an established design.
+
+## UI bar
+
+The rubric for visible UI work and for review-only "looks professional" checks, with
+`../shared/references/anti-slop.md`:
+
+- Mobile: 390px wide, no horizontal scroll, 16px gutter; flex/grid, never fixed widths.
+- WCAG AA contrast: 4.5:1 for text, 3:1 for large text and UI.
+- Every state designed: empty, loading, error, success, focus, disabled.
+- One primary action per view; one `h1`.
+- Touch targets at least 44px tall on mobile.
+- Forms: a visible label above each field; an error states the fix and keeps what the user typed;
+  every action shows a result (saved message, inline error, or changed row).
 
 ## Browser JavaScript boundary
 

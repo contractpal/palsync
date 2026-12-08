@@ -38,12 +38,12 @@ tools show only the last pushed version.
 
 ## 3. Capture desktop and mobile
 
-Capture the LIVE render at two viewports: **desktop 1280×800** and **mobile 375×812**.
+Capture the LIVE render at two viewports: **desktop 1280×800** and **mobile 390×844**.
 
 - **WEB pal, Playwright MCP present** (Pi registers it as `playwright`): get a fresh URL from
   `pal_preview` (`url` field; the token can expire, so get a new one each round). Then call
   `browser_resize` (1280×800), `browser_navigate`, `browser_take_screenshot` with
-  `fullPage:true`, and repeat at 375×812. On Pi, chain these in ONE `codemode` script and return
+  `fullPage:true`, and repeat at 390×844. On Pi, chain these in ONE `codemode` script and return
   only the two images (`image(...)`) plus any console errors.
 - **Console/transaction pal, or no Playwright MCP:** the screen needs the authenticated session,
   so use `pal_screenshot` with `viewport:"desktop"` and `viewport:"mobile"` (`fullPage:true`,
@@ -58,7 +58,7 @@ the property, the mockup value, and the live value, for example:
 `2. Hero h1: size 56px → live ~40px; weight 800 → 600`.
 
 Check, in this order: layout and alignment, spacing, color, typography, details, copy, mobile
-overflow (no horizontal scroll at 375px, tap targets ≥ 44px).
+overflow (no horizontal scroll at 390px, tap targets ≥ 44px).
 
 Fix the list, push, capture again, compare again. Stop when the list has no visible diffs, or
 after **4 rounds**. After round 4, report each diff that remains and why (platform limit, font

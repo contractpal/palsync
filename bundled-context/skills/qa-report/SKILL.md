@@ -19,7 +19,7 @@ claims by requiring evidence before every finding.
 
 Read these before writing:
 
-- `GOAL.md` for the run (or legacy `SPEC.md`/`EXECUTION.md`).
+- `GOAL.md` for the run.
 - `REVIEW.md` if pal-review ran.
 - Tool transcripts and one `pal_stats` read (`palsync stats` outside an MCP harness).
 - Any prior report on the same spec in `/Users/apple/Documents/palsync/reports/` or `/Users/apple/Documents/palsync/archives/`.
@@ -35,7 +35,7 @@ nothing to say, write "none" and explain why.
 
 1. **Header metadata block** — report path, workspace, pal ID, run date + wall clock, harness,
    PalSync version/commit when available, build model (exact ID + effort), review/QA model if
-   different, run mode (spec mode / run mode / verification + review settings).
+   different, run mode (goal mode / run mode / verification + review settings).
 2. **Executive verdict** — one bolded verdict line (`PASS` / `CHANGES NEEDED` / `BROKEN`) +
    ≤2 paragraphs. State explicitly whether findings were caught by the process or by a human.
 3. **Findings** — ordered by severity (High / Medium / Low). Each finding requires: symptom,

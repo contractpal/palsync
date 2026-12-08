@@ -26,8 +26,8 @@ never pal-loop's self-report.
   files only for criteria listed under `NO EVIDENCE` or for a specific failed/ambiguous proof.
 - `GOAL.md` (must be `status: approved`) — the contract: outcome, acceptance checks, fixed
   contracts, constraints, non-goals, and the builder's `## Notes` and `## Blockers`.
-- `../palbuilder-frontend/references/ui-quality.md` —
-  UX/hierarchy/state/target/responsive bar for visually significant screens.
+- `../palbuilder-frontend/SKILL.md` UI bar and `../shared/references/anti-slop.md` —
+  UX/hierarchy/state/target/responsive bar and anti-slop fingerprints for visually significant screens.
 - Built artifacts: `pal_fetch` each web page (server-rendered HTML); workflow/fragment files
   on disk.
 
@@ -47,7 +47,7 @@ If fresh-context reviewer dispatch fails, do not silently self-review. Put `BIAS
 - Every nav link routes to a real page — no dead links.
 - Every acceptance check actually met — the full set. Read each check's script: a script that
   would pass without the behavior its sentence names is a finding, even if it passed.
-- Check new-pal resource ordering against `../shared/references/css-conventions.md`; existing pals are not retrofitted unless the goal says so.
+- Check new-pal resource ordering; existing pals are not retrofitted unless the goal says so.
 - Constraints and non-goals not violated; datasets the pal only consumes not altered.
 
 Output: per-criterion PASS / FAIL with evidence, citing each finding's check id or GOAL.md section. The
@@ -84,8 +84,8 @@ proof artifact for rendered output or data effects.
   `possible`; omit `possible` unless there are none of the other kind. No extra file reads for
   this beyond the listed spans; no fix tasks.
 
-- Copy on-brand per BRAND_VOICE and any brand constraints in the goal, not just present?
-- Layout meets `ui-quality.md`: hierarchy, primary action, grouping, states.
+- Copy on-brand per the GOAL.md constraints and copy, not just present?
+- Layout meets the `palbuilder-frontend` UI bar: hierarchy, primary action, grouping, states.
 - Colors and fonts in `styles/styles.css` are coherent and match any brand constraints the goal
   records.
 - A console pal with no recorded explicit font decision uses the system font stack and has no
@@ -105,19 +105,20 @@ Try `pal_screenshot` (or the `palsync screenshot` CLI on non-MCP harnesses) per 
   visual failure; list each rule and screenshot as evidence. Audit warnings must be fixed or
   individually justified, never silently ignored.
 - Apply platform-chrome exceptions outside `#cp-root` only through `../shared/references/console-chrome-exception.md`; quote the required evidence.
-- IF `for t in $(rg -oN 'class="[^"]*"' fragments/ pages/ | sed -E 's/.*class="//; s/"$//' | tr ' ' '\n' | grep -v '\$' | sort -u); do rg -q "\\.$t\\b" styles/ || echo "$t"; done` prints a class token, THEN fail each printed token as undefined — it appears in markup but no shipped stylesheet defines it, so that element renders unstyled. Usual offenders: Bootstrap muscle-memory names (`btn`, `btn-primary`, `form-control`, `badge`, `alert-danger`). The fix is an existing class from the shipped stylesheets, or a new rule in readable `styles/styles.css`.
+- IF `for t in $(rg -oN 'class="[^"]*"' fragments/ pages/ | sed -E 's/.*class="//; s/"$//' | tr ' ' '\n' | grep -v '\$' | sort -u); do rg -q "\\.$t\\b" styles/ || echo "$t"; done` prints a class token, THEN report it as a finding — it appears in markup but no shipped stylesheet defines it, so that element renders unstyled — unless it resolves to runtime CSS or a recorded local style. A finding, not a FAIL gate by itself; the fix is an existing class from the shipped stylesheets, or a new rule in readable `styles/styles.css`. Usual offenders: Bootstrap muscle-memory names (`btn`, `btn-primary`, `form-control`, `badge`, `alert-danger`).
 - IF an Actions `td` contains two or more controls without a shared wrapper, fail it.
   Button variants alone do not provide grouping or mobile wrapping. If mutually exclusive state
   transitions (such as Check out and Check in) render together for one row, fail action/state
   clarity and require conditional rendering plus exercises of both states.
 - **`captured:true`:** first check `renderError` — non-null = hard FAIL (compiled but threw at
-  render). Null → judge each screen against `ui-quality.md` and a short UX rubric: visual
-  hierarchy, primary journey, Gestalt grouping, Fitts target sizing/proximity, progressive
+  render). Null → judge each screen against the `palbuilder-frontend` UI bar and a short UX
+  rubric: visual hierarchy, primary journey, Gestalt grouping, Fitts target sizing/proximity, progressive
   disclosure, spacing rhythm, legibility, color meaning/contrast, consistency, responsive behavior
   if testable, plus anti-slop fingerprints:
   gradient-blob hero, pill-everything uniform radius, and serif-on-cream-with-sage. Read
   `../shared/references/anti-slop.md` for the full list. Report each issue with screenshot + fix.
-  Check the render against `../palbuilder-frontend/references/ui-quality.md`; every finding cites visible evidence.
+  Check the render against the `palbuilder-frontend` UI bar and
+  `../shared/references/anti-slop.md`; every finding cites visible evidence.
 - **`captured:false` / no screenshot tool / no vision:** do NOT guess from HTML — emit a
   `needs-human` eyeball gate naming each screen and what to confirm.
   (Full rule: `references/console-render-verification.md`.)
@@ -179,7 +180,8 @@ gate, and other harnesses invoke the same CLI gate manually.
 ## Rules
 - **Never edit code or GOAL.md.** Findings go back to the builder; a *goal* problem
   (missing/contradictory requirement) is a question for the user, not a self-edit.
-- Judge only against the goal and `ui-quality.md`. "I'd have done it differently" is not a
+- Judge only against the goal, the `palbuilder-frontend` UI bar, and
+  `../shared/references/anti-slop.md`. "I'd have done it differently" is not a
   finding; "fails check A4" is. (Code-health notes are advisory and are not findings. They
   never become fix tasks and never affect the verdict.)
 - **Evidence classes — PASS requires the matching evidence, or it's fabrication:**

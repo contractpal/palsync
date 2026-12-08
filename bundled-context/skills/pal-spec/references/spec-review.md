@@ -8,10 +8,9 @@ goal did not fix — check that every label a script uses is in the goal.
 
 ## Route
 
-- `spec_consensus` tool available (Pi) → load the `spec-consensus` skill instead; it is this step.
 - Can spawn a subagent with no conversation history → run the review below. Prefer a different
   model when the harness lets you pick one.
-- Neither → note `check review: unavailable (<why>)` under `## Notes` and continue. Never review
+- No subagent → note `check review: unavailable (<why>)` under `## Notes` and continue. Never review
   your own draft "as if" fresh — that is not independent.
 
 ## Reviewer brief (pass verbatim, fill the path)
