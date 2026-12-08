@@ -5,9 +5,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { tmpWorkspace } = require("./helpers");
 const completionGate = require("../src/core/completionGate");
-const { claudeStopOutput } = require("../src/core/completionHook");
+const { claudeStopOutput, evaluate } = require("../src/core/completionHook");
 const { run, runHookCommand } = require("../src/cli/syncCommands");
 const usage = require("../src/core/usage");
+const workspaceHash = require("../src/core/workspaceHash");
 const { parseGoal } = require("../src/core/goal");
 
 function writeReview(ws, verdict = "PASS") {
@@ -67,6 +68,30 @@ function addCleanScreenshots(ws) {
             route: "/", viewportName, renderClean: true
         }), true);
     }
+}
+
+// The exact sequence ticket 04 is about: push (record.localHash + fileHashes written), a passing
+// pal_exercise row for the pushed source, then a local edit. The record hashes are real, computed
+// the way push's refreshBaseline computes them.
+function pushedGoalWorkspace({ legacy = false } = {}) {
+    const ws = goalWorkspace();
+    fs.mkdirSync(path.join(ws, "pages"), { recursive: true });
+    fs.writeFileSync(path.join(ws, "pages", "index.html"), "<h1>Camera desk</h1>");
+    const { combined, files } = workspaceHash.hashWorkspaceFiles(ws);
+    const record = legacy
+        ? { palGuid: "PAL-1", lastModifiedDate: "M1", localHash: combined }
+        : { palGuid: "PAL-1", lastModifiedDate: "M1", localHash: combined, fileHashes: files };
+    fs.writeFileSync(path.join(ws, ".palsync.json"), JSON.stringify(record));
+    addCheckEvidence(ws, { sourceDigest: combined });
+    return ws;
+}
+
+const DIRECT_SESSION = "11111111-2222-3333-4444-555555555555";
+
+function addDirectEvidence(ws, { tool = "pal_push", sessionId = DIRECT_SESSION, ts = "2026-12-08T10:00:00.000Z" } = {}) {
+    assert.equal(usage.appendToolEvidence(ws, {
+        tool, palGuid: "PAL-1", marker: "M1", sessionId, ts
+    }), true);
 }
 
 test("completion without a GOAL.md is not applicable and never blocks", () => {
@@ -312,3 +337,45 @@ test("an explicit review mode overrides the saved preference", () => {
         fs.rmSync(ws, { recursive: true, force: true });
     }
 });
+
+// Ticket 04. The failing sequence on main: push → pal_exercise passes → local edit → `completion
+// check` still says COMPLETE, because checkEvidence keys on record.localHash and nothing recomputes
+// it. The gate must compare the CURRENT workspace with the pushed baseline (the drift check
+// reviewCheck already uses) before it trusts the evidence.
+test("goal mode: an edit made after the push is refused as unpushed", () => {
+    const ws = pushedGoalWorkspace();
+    const before = completionGate.checkWorkspace(ws, { review: "off" });
+    assert.equal(before.state, "COMPLETE", "fixture must be complete before the edit");
+    assert.equal(before.allow, true);
+
+    fs.writeFileSync(path.join(ws, "pages", "index.html"), "<h1>Camera desk, edited</h1>");
+    const gate = completionGate.checkWorkspace(ws, { review: "off" });
+    assert.equal(gate.state, "UNPUSHED_CHANGES");
+    assert.equal(gate.code, "UNPUSHED_CHANGES");
+    assert.equal(gate.allow, false);
+    assert.equal(gate.completionPassed, false);
+    assert.equal(gate.message, "Local edits are not pushed. Push, then re-run the checks.");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("goal mode: a legacy record's localHash also refuses unpushed edits", () => {
+    const ws = pushedGoalWorkspace({ legacy: true });
+    assert.equal(completionGate.checkWorkspace(ws, { review: "off" }).state, "COMPLETE");
+    fs.writeFileSync(path.join(ws, "pages", "index.html"), "<h1>Camera desk, edited</h1>");
+    const gate = completionGate.checkWorkspace(ws, { review: "off" });
+    assert.equal(gate.state, "UNPUSHED_CHANGES");
+    assert.equal(gate.allow, false);
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+// Ticket 05 lives in test/completionHook.test.js. This guard belongs here: a GOAL.md workspace
+// must keep the exact Stop behavior it had before the direct-mode reminder existed.
+test("goal mode keeps the existing Stop behavior when a push row exists", () => {
+    const ws = verifiedGoalWorkspace();
+    addDirectEvidence(ws);
+    const out = evaluate({ mode: "claude", event: { cwd: ws, session_id: DIRECT_SESSION } });
+    assert.equal(out.gate.state, "COMPLETE");
+    assert.equal(out.output, null, "GOAL mode must not gain the direct-mode reminder");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
