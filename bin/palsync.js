@@ -23,7 +23,7 @@ if (argv.includes("--version") || argv.includes("-v")) {
 // Subcommands: `palsync push|pull|status` — headless sync that needs NO MCP server and NO agent
 // (the recovery path when a session ends before a push, and a plain terminal workflow). They
 // skip the launcher preflight entirely: no Claude/Codex required, just .palsync.json + keychain.
-const SUBCOMMANDS = ["push", "pull", "merge", "status", "test", "preview", "open", "fetch", "screenshot", "validate", "doctor", "sync-datasets", "seo-audit", "seo", "audithelm", "exercise", "stats", "usage", "cost", "ctx", "review", "completion", "hook", "hooks", "regression", "goal-lint", "settings", "verify", "icon", "store-image"];
+const SUBCOMMANDS = ["push", "pull", "merge", "status", "test", "preview", "open", "fetch", "screenshot", "validate", "doctor", "sync-datasets", "exercise", "stats", "usage", "cost", "ctx", "review", "completion", "hook", "hooks", "regression", "goal-lint", "settings", "verify", "icon", "store-image"];
 // Normalize underscores so `palsync sync_datasets` runs sync-datasets instead of falling through.
 // In the test-07 run that fall-through opened the interactive launcher inside an agent's shell,
 // which hung on a prompt — and the agent's `pkill -f palsync` to unstick it killed the session's
@@ -34,8 +34,6 @@ if (SUBCOMMANDS.includes(subcmd)) {
     const pending = subcmd === "icon" ? require("../src/cli/iconCommand").run(subcmd, argv.slice(1))
         : subcmd === "store-image" ? require("../src/cli/storeImageCommand").run(subcmd, argv.slice(1))
         : subcmd === "hook" ? require("../src/cli/hookCommand").run(subcmd, argv.slice(1))
-        : subcmd === "seo" ? require("../src/cli/seoCommand").run(argv.slice(1))
-        : subcmd === "audithelm" ? require("../src/cli/audithelmCommand").run(argv.slice(1))
         : require("../src/cli/syncCommands").run(subcmd, argv.slice(1));
     pending
         .then(code => process.exit(code))

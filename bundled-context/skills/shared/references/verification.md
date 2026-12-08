@@ -46,14 +46,12 @@ resulting plan for the current local diff, and `pal_impact` answers dependency q
 
 Do NOT automatically run, in Standard: broad workflow smoke tests (the High row's no-baseline
 sweep is the one exception, and only there), `pal_exercise` for a presentation-only edit, full
-regression, desktop+mobile screenshot suites, `pal_seo_audit`, or `pal-review`. A public page is
-not a reason to audit SEO — a padding, colour, or layout edit does not change what a crawler
-reads. Run `pal_seo_audit` when it is asked for by name.
+regression, desktop+mobile screenshot suites, or `pal-review`.
 
 ## Thorough
 
 The full relevant set: compile proof, render proof on desktop and mobile, behavior exercises,
-regression when a baseline exists, SEO audit for public web pages, and the final review the
+regression when a baseline exists, and the final review the
 `review` setting asks for. Still do not repeat work an authoritative gate already did: push
 already validated, and an exercise already starts with a fresh server compile.
 

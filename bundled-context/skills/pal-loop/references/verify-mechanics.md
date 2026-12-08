@@ -15,7 +15,6 @@ without an edit in between, and never immediately before a push (push runs the s
 use `selector`/`maxChars` only when you truly need markup. `pal_fetch` proves server-rendered
 text only: markup/CSS/JS/responsive/interactive changes need real browser evidence
 (`pal_screenshot`, or `pal_exercise` with `browser:true` for JS/DOM/async behavior).
-`pal_seo_audit` (`ok:true`, `diagnosticCount:0`) applies to public web pages.
 
 ## Screenshots
 

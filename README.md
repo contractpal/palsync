@@ -124,9 +124,6 @@ The agent calls these for you — you never run them by hand:
 | `pal_screenshot` | Screenshot the rendered pal (Chromium) so the agent can see its own UI. |
 | `pal_exercise` | Drive the rendered pal in a browser to exercise a user flow. |
 | `pal_context` | Load focused PalSync contract sections on demand for sync, file-creation, and dataset work. |
-| `pal_seo_audit` | On-page SEO audit of a web pal — title/description, canonical, `og:` tags, JSON-LD validity, heading order, `lang`, image dimensions, thin content, img alt, … Every finding carries the exact fix. It also runs Google Lighthouse (`npx -y lighthouse@13`, headless local Chrome) on each page that returns HTTP 200 on the test instance. It shows the category scores (0-100) and the failed audits (at most 3 items each), and writes the full JSON and HTML reports to `.palsync/lighthouse/` (the test-instance session cookie is redacted from both; note that Lighthouse sends that cookie header to every origin the page loads). Lighthouse is advisory: its findings are warnings only and never change errors, exit codes, or push gates. If npx or Chrome is missing, the run fails, or a page takes more than 120 s, the page shows `lighthouse: { skipped: true, reason }`. Pass `lighthouse: false` to skip it. |
-| `pal_seo_check` | Offline SEO checks on local source, no push needed: `lint` (title/description, H1, heading skips, img alt, canonicals, internal links), `schema` (JSON-LD fields for Organization, SoftwareApplication, FAQPage, BreadcrumbList), `drift` (`snapshot`/`diff` against `.palsync/seo-baseline.json`), `agentic` (robots.txt AI search vs training crawlers, `llms.txt`, 404 handling). `${...}` values are reported as dynamic, not checked. |
-| `audithelm_*` | AuditHelm bridge (only listed when AuditHelm is configured, see below): `clients`, `triage`, `striking_distance`, `crawl_pages`, `dataforseo`, `keyword_metrics`, `keyword_ideas`, `update_finding`, `recheck`, `link_checks`, `page_facts`, `requirements`. |
 | `pal_sync_datasets` | Create/update dataset tables from `pal.json`. Never deletes data by default; destructive `recreate` requires an exact typed confirmation. |
 | `pal_data_set` | Create/update a pal-level Data map (`pal.getData("name")`) in `pal.json` — full replace of that name's key/value set. Local edit only; `pal_push` to send it. |
 | `pal_data_delete` | Delete a pal-level Data map by name from `pal.json`. Local edit only; `pal_push` to send the removal. |
@@ -138,6 +135,8 @@ The agent calls these for you — you never run them by hand:
 | `pal_status` | Server drift + un-pushed local changes + lock holder. |
 | `pal_diff` | Read-only compare of your tracked files with the server (default), a pre-pull snapshot (`pal_pull` with `snapshot:true` makes one), or the last-pull baseline. `path` adds line changes for one file. Never writes the workspace or takes the lock. |
 | `pal_lock` / `pal_unlock` | Acquire / release the pal lock. Auto-reclaims your own stale lock; never breaks another user's. |
+
+SEO and AuditHelm tools now ship in the separate `pal-growth` package.
 
 ## Headless CLI (no MCP server, no agent)
 
@@ -169,10 +168,6 @@ palsync open            # open the rendered pal in a real browser
 palsync fetch           # fetch a rendered page/endpoint
 palsync screenshot      # screenshot the rendered pal
 palsync exercise        # drive a user flow in a browser
-palsync seo-audit       # on-page SEO audit + advisory Lighthouse of a web pal (also: palsync seo audit; --no-lighthouse skips Lighthouse; --json prints the result as JSON)
-palsync seo lint|schema|agentic [--json]          # offline SEO checks on local source
-palsync seo drift --snapshot|--diff [--json]      # SEO baseline snapshot / diff
-palsync audithelm login|logout|link|status|clients|triage|striking-distance|crawl-pages|dataforseo|keyword-metrics|keyword-ideas|update-finding|recheck|link-checks|page-facts|requirements [--json]
 palsync sync-datasets   # provision dataset tables from pal.json (safe by default)
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
@@ -191,85 +186,6 @@ All workspace commands take `--dir <workspace>` (default: current directory). Se
 identical to the MCP tools — same drift guards, same preserve-on-pull. Pi users do not register an
 MCP server manually: its native extension privately spawns `palsync-mcp` and activates tools
 lazily in the prompt.
-
-### AuditHelm bridge
-
-`palsync audithelm …` and the `audithelm_*` MCP tools call the AuditHelm console web service.
-The MCP tools are registered only when AuditHelm is configured, so other sessions pay no tool
-bytes. If the MCP server starts without the config, it checks again after each tool call and adds
-the `audithelm_*` tools once the config is present (the client gets `tools/list_changed`).
-
-No `.env` file is needed. Save the login once in the OS keychain, then link each site's workspace:
-
-```bash
-palsync audithelm login --api-key-file ~/ahk.txt   # or no flag: hidden prompt for the ahk_ key
-palsync audithelm login --api-key-file ~/ahk.txt --user-file ~/u.txt --pass-file ~/p.txt [--endpoint <url>]
-palsync audithelm logout                           # remove the saved values
-palsync audithelm link --domain www.example.com    # match a client by host (ignores www. and case)
-palsync audithelm link 42                          # or link a clientId directly
-palsync audithelm status [--json]                  # configured?, source of each value, endpoint, linked clientId
-palsync audithelm triage                           # clientId is optional: the linked one is used
-```
-
-Secrets come only from files or the hidden prompt, never from command-line values, and are never
-printed. `link` writes `.palsync/audithelm.json` (`{clientId, host}`) in the workspace (`--dir`
-or the current directory; for MCP, `PALSYNC_WORKSPACE`). With `--domain`, zero or several matches
-exit non-zero and list the candidates. `clientId` is optional in every CLI subcommand and
-`audithelm_*` tool that takes one; with no clientId and no link, the result is `invalid_input`
-naming `palsync audithelm link`. `status` reports where each value comes from (`env`,
-`keychain`, `palsync-login`, `default`, or `missing`), never the value.
-
-Each value resolves in this order: environment variable, then the saved keychain login, then (for
-user/pass only, when neither is saved) the workspace's palsync CloudPiston login (`.palsync.json`
-username and its stored password). A keychain with no backend (headless Linux) counts as nothing
-saved. The environment variables are:
-
-| Variable | Meaning |
-|---|---|
-| `AUDITHELM_ENDPOINT` | Optional. Web service URL; defaults to `https://secure.cloudpiston.com/cpservice/PAL-SE-1A2241C6B27-7F29B6DB`. |
-| `AUDITHELM_CP_USER` | CloudPiston web service HTTP Basic Auth username. |
-| `AUDITHELM_CP_PASS` | CloudPiston web service HTTP Basic Auth password. |
-| `AUDITHELM_API_KEY` | AuditHelm workspace API key (`ahk_…`, Settings › Integrations), sent in the JSON body. |
-
-Errors come back as structured codes: `invalid_api_key`, `unknown_action`, `not_found`,
-`check_already_running` (`recheck` reports that last one as `state: "already_running"`, not a
-failure), `keyword_cap`, `bad_keyword`, `bad_mode`, `bad_domain`, `seed_cap`, `bad_location`,
-`spend_cap_client`, `spend_cap_workspace`, `provider_error` (keyword tools), plus local
-`not_configured`, `auth_failed`, `invalid_input`, `network_error`, `bad_response`.
-`striking-distance` groups queries
-by the exact ranking page URL when AuditHelm returns its paired query-page sample (`queryPages`, top
-100 rows; `groupedByPage: true`). Older snapshots and CSV imports have no pairs, so it ranks the
-separate top-25 query and page samples instead (`groupedByPage: false`).
-
-`keyword-metrics` asks AuditHelm for Google Ads search volume and keyword difficulty:
-`palsync audithelm keyword-metrics [clientId] <keyword...> [--location <name|code>] [--language <lang>] [--refresh]`.
-Each argument is one keyword, so a comma stays part of the keyword. The location defaults to the
-client's Maps state; `searchVolume: null` means Google has no or low data and is never 0. Difficulty
-is country-level. Rows are cached for 30 days (`fromCache`, cost 0), and a per-client monthly cap
-($2 by default, `clients.keywordMetricsMonthlyCapUsd`) plus the workspace DataForSEO cap limit spend.
-
-`keyword-ideas` asks AuditHelm for new keyword ideas with real Google search volume:
-`palsync audithelm keyword-ideas [clientId] --mode <seeds|site|competitor_ranked|gap> [seed...] [--domain <host>] [--competitor <host>] [--location <name|code>] [--language <lang>] [--limit <n>] [--min-volume <n>] [--refresh]`.
-`seeds` uses Google Ads `keywords_for_keywords` (1-20 seeds, one per argument); `site` uses
-`keywords_for_site` for `--domain` (optional, defaults to the client's domain); `competitor_ranked` uses Labs
-ranked keywords for `--domain`, which is required and must be the competitor's host (no default; `bad_domain` otherwise), with `rankPosition`/`rankUrl`; `gap` returns keywords the
-`--competitor` domain ranks for and the client does not. `limit` defaults to 200 (max 1000);
-`minVolume` drops rows below that volume. Google Ads modes use the client's state/city; Labs modes
-use the country and include difficulty. Ideas cost more than metrics ($0.09 per Google Ads call;
-Labs $0.012 + $0.00012 per row) and count toward the same client cap and workspace DataForSEO cap.
-Cached rows cost 0, and their volume also seeds the keyword-metrics cache.
-
-Three read-only fix-data reads give an agent what it needs to fix findings:
-
-```bash
-palsync audithelm link-checks [clientId] [--all]          # broken links only (non-OK state or HTTP >= 400); --all = every link
-palsync audithelm page-facts [clientId] [--url <pageUrl>] # per-page facts (lang, viewport, headings, images, links, entity...)
-palsync audithelm requirements [reqId...]                 # rule title, source, method, explanation, remediation hint
-```
-
-The MCP tools are `audithelm_link_checks` (`brokenOnly`, default true), `audithelm_page_facts`
-(`url`), and `audithelm_requirements` (`reqIds`). An older deployed AuditHelm that does not know
-these actions answers `unknown_action`; the error then says to update AuditHelm.
 
 ### Verification and final review settings
 
@@ -349,23 +265,11 @@ server you authenticate against stay authoritative:
 Every skill is injected on every setup — they cost no context until the agent opens one.
 
 **PalBuilder coding:** `palbuilder-core`, `palbuilder-frontend`, `palbuilder-workflow`,
-`palbuilder-data`, `palbuilder-realtime`, `palbuilder-email`, `palbuilder-seo` — markup, workflow
-JS, data access, background jobs, WebSockets, email, and SEO done right.
+`palbuilder-data`, `palbuilder-realtime`, `palbuilder-email` — markup, workflow
+JS, data access, background jobs, WebSockets, and email.
 
 **UI quality:** `palbuilder-frontend` carries a short CSS-reuse rule and an on-demand
 `references/ui-quality.md` bar (hierarchy, states, contrast, 390px mobile) for visible UI work.
-
-**SEO operations (AuditHelm):** run `/audithelm-init` once per pal (login through a hidden prompt
-or a secret file, link the site's AuditHelm client, SEO drift baseline, `.palsync/seo-context.md`
-brief). Then `/seo-triage`, `/seo-striking`, `/seo-fix <findingId>`, `/seo-geo`, and `/seo-verify`
-work on the linked site. They share one rule set (`shared/references/seo-rules.md`): every change is
-shown as a gated diff with a 4-field rubric and waits for your approval before a push; only
-`/seo-verify`, and `/seo-autofix` after you agree, queue a paid AuditHelm recheck. `/seo-autofix` runs the full audit, fixes and pushes
-the safe AUTO class (`shared/references/seo-autofix-classes.md`) when all local checks pass, and asks
-you to approve each HUMAN-judgment item. After the AUTO push it re-runs `palsync seo audit` and fixes
-technical Lighthouse failures (AUTO) until every category on every page scores >= 95, for at most 3
-rounds, stopping early when no score improves; claim or content changes stay HUMAN. It queues a recheck only after you agree, when the last check
-is missing or older than 7 days. You still deploy in PalBuilder. Reports go to `.palsync/seo-reports/`.
 
 **Goal-to-ship (autonomous builds):**
 

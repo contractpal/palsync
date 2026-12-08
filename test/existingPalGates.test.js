@@ -24,7 +24,6 @@ const verifyMechanics = fs.readFileSync(path.join(SKILLS, "pal-loop", "reference
 const verificationPolicy = fs.readFileSync(path.join(SKILLS, "shared", "references", "verification.md"), "utf8");
 const execute = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "execute.md"), "utf8");
 const specReview = fs.readFileSync(path.join(SKILLS, "pal-spec", "references", "spec-review.md"), "utf8");
-const seo = fs.readFileSync(path.join(SKILLS, "palbuilder-seo", "SKILL.md"), "utf8");
 
 test("pal-fix proves the fix proportionally instead of running the whole ladder", () => {
     assert.match(palFix, /Verification is proportional, not optional/, "pal-fix defers to the policy");
@@ -174,7 +173,7 @@ test("CRUD gates route scoped record exercises and fresh re-review", () => {
 });
 
 test("active instructions do not duplicate push validation, compile, or render passes", () => {
-    for (const [label, text] of [["execute", execute], ["SEO", seo]]) {
+    for (const [label, text] of [["execute", execute]]) {
         assert.doesNotMatch(text, /pal_validate[^\n]*(?:→|before)[^\n]*pal_push|validate before every push/i,
             label + " must not require validate immediately before push");
     }

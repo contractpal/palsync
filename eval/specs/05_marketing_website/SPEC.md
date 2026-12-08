@@ -136,7 +136,6 @@ Omit — no datasets, dataviews, data bundles, or datalists.
 ## 9. Required skills (which palsync skills this build loads)
 - ALWAYS: palbuilder-frontend
 - IF server-side workflow logic, validation, routing, or responses: palbuilder-workflow
-- IF any §3 page is publicly indexable (§7 non-empty): palbuilder-seo
 
 ## 10. PalBuilder surface (the platform primitives this build touches)
 - Pages (page-shell): web.html.
@@ -187,7 +186,6 @@ WEB pages:
       Every score cites screenshot evidence.
 
 INDEXABLE pages:
-- [ ] pal_seo_audit: 0 errors for Home, Services, About, and Contact.
 - [ ] robots.txt returns text containing `User-agent: *`, `Allow: /`, and the absolute sitemap URL.
 - [ ] sitemap.xml returns XML containing all four canonical URLs.
 - [ ] llms.txt returns text containing `Signal Ridge` and the approved summary line.
@@ -198,7 +196,7 @@ HAPPY-PATH [LITE]:
 
 ## 13. Reality check
 - PASS: no data model needed; workflowType 9 web is supported; SEO titles/descriptions are within limits; og:image values are absolute URLs;
-  crawler files map to workflow string responses; pal_test, pal_preview/fetch, and pal_seo_audit
+  crawler files map to workflow string responses; pal_test and pal_preview/fetch
   verification are explicit in EXECUTION.md.
 
 ## 14. Amendment log (append-only; empty until the first approved amendment)

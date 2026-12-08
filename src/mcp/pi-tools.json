@@ -105,7 +105,7 @@
   {
     "name": "pal_testing",
     "title": "Toggle automated testing",
-    "description": "Toggle CHIP runtime/self-tests for this session. false skips pal_test/preview/fetch/screenshot/exercise/regression/SEO/tunnel; true resumes. pal_validate and push validation stay on. Resets at session end.",
+    "description": "Toggle CHIP runtime/self-tests for this session. false skips pal_test/preview/fetch/screenshot/exercise/regression/tunnel; true resumes. pal_validate and push validation stay on. Resets at session end.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -772,110 +772,6 @@
     "keywords": [
       "exercise",
       "testing"
-    ]
-  },
-  {
-    "name": "pal_seo_audit",
-    "title": "Audit web page SEO",
-    "description": "Audit last-pushed WEB pages: SEO, crawler files, advisory Lighthouse (lighthouse:false skips). Lists each problem, fix, passing check. Use palbuilder-seo first. No console pals.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "detail": {
-          "type": "string",
-          "enum": [
-            "summary",
-            "normal",
-            "full"
-          ]
-        },
-        "maxDiagnostics": {
-          "type": "integer",
-          "exclusiveMinimum": 0
-        },
-        "maxBytes": {
-          "type": "integer",
-          "exclusiveMinimum": 0
-        },
-        "includePassing": {
-          "type": "boolean"
-        },
-        "includeDebug": {
-          "type": "boolean"
-        },
-        "lighthouse": {
-          "type": "boolean"
-        }
-      }
-    },
-    "annotations": {
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true
-    },
-    "groups": [
-      "browser"
-    ],
-    "keywords": [
-      "seo",
-      "audit"
-    ]
-  },
-  {
-    "name": "pal_seo_check",
-    "title": "Check local SEO source",
-    "description": "Offline SEO checks on LOCAL source files (no push): lint (head tags, headings, alt, canonicals, internal links), schema (JSON-LD fields), drift (mode snapshot|diff against a baseline), agentic (robots.txt AI crawlers, llms.txt, 404). For the rendered page use pal_seo_audit.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "check": {
-          "type": "string",
-          "enum": [
-            "lint",
-            "schema",
-            "drift",
-            "agentic"
-          ]
-        },
-        "mode": {
-          "type": "string",
-          "enum": [
-            "snapshot",
-            "diff"
-          ]
-        },
-        "domain": {
-          "type": "string"
-        },
-        "baseline": {
-          "type": "string"
-        },
-        "maxFindings": {
-          "type": "integer",
-          "exclusiveMinimum": 0
-        }
-      },
-      "required": [
-        "check"
-      ]
-    },
-    "annotations": {
-      "readOnlyHint": false,
-      "destructiveHint": false,
-      "idempotentHint": true
-    },
-    "groups": [
-      "project"
-    ],
-    "keywords": [
-      "seo",
-      "schema",
-      "json-ld",
-      "robots",
-      "llms",
-      "drift",
-      "canonical",
-      "meta"
     ]
   },
   {

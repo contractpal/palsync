@@ -124,8 +124,6 @@ Public web pages need proper `<title>`, meta tags, canonical URLs, and often str
 (JSON-LD). These are set on the page via payload values that the template renders in the
 `<head>` — beyond the scope of this reference.
 
-If your pal has an SEO skill (`seo-*`), consult it. Otherwise:
-
 - Set `<title>` and meta tags via payload values that the head fragment reads
 - Include a `link rel="canonical"` on every page
 - For structured data, build the JSON in the workflow using `c.createJsonBuffer()` (see

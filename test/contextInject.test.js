@@ -94,12 +94,10 @@ test("every bundled skill injects, with its references/* assets (bundle dir = so
     const names = fs.readdirSync(bundled, { withFileTypes: true })
         .filter(e => e.isDirectory() && fs.existsSync(path.join(bundled, e.name, "SKILL.md")))
         .map(e => e.name);
-    assert.ok(names.includes("palbuilder-seo"), "palbuilder-seo is in the bundle (it must load with no opt-in flag)");
-    for (const name of ["audithelm-init", "seo-triage", "seo-striking", "seo-fix", "seo-geo", "seo-verify", "seo-autofix"]) {
-        assert.ok(names.includes(name), name + " is in the bundle");
-    }
-    assert.ok(fs.existsSync(path.join(skillsDir, "shared", "references", "seo-rules.md")), "shared SEO rules injected");
-    assert.ok(fs.existsSync(path.join(skillsDir, "shared", "references", "seo-autofix-classes.md")), "AUTO/HUMAN classes injected");
+    assert.ok(!names.some(name => name === "palbuilder-seo" || name.startsWith("seo-") || name === "audithelm-init"),
+        "SEO and AuditHelm skills are not in the bundle");
+    assert.ok(!fs.existsSync(path.join(skillsDir, "shared", "references", "seo-rules.md")), "shared SEO rules are not injected");
+    assert.ok(!fs.existsSync(path.join(skillsDir, "shared", "references", "seo-autofix-classes.md")), "AUTO/HUMAN classes are not injected");
     for (const name of names) {
         assert.ok(fs.existsSync(path.join(skillsDir, name, "SKILL.md")), name + " SKILL.md injected");
         const refsDir = path.join(bundled, name, "references");
@@ -389,7 +387,6 @@ test("on-demand sync details route UI skills while leaving verification to the a
         assert.doesNotMatch(doc, /render desktop and mobile/i,
             "the injected contract must not override Standard with a two-viewport suite");
         assert.match(doc, /verification plan calls for compile proof/);
-        assert.match(doc, /verification plan calls for SEO proof/);
         assert.match(doc, /verification plan calls for behavior proof/);
         assert.match(doc, /`designAudit`/);
     }

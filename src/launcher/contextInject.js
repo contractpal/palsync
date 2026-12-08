@@ -71,7 +71,7 @@ const OPENCODE_COMMAND_MARKER = "<!-- palsync managed OpenCode skill command; re
 // pal_* tools, so there is exactly one rendering.
 function syncDetails() {
     const T = { pull: "`pal_pull`", push: "`pal_push`", validate: "`pal_validate`",
-        test: "`pal_test`", preview: "`pal_preview`", seo: "`pal_seo_audit`",
+        test: "`pal_test`", preview: "`pal_preview`",
         merge: "`pal_merge`", status: "`pal_status`", datasets: "`pal_sync_datasets`",
         screenshot: "`pal_screenshot`", fetch: "`pal_fetch`", goalLint: "`pal_goal_lint`",
         regression: "`pal_regression`", exercise: "`pal_exercise`" };
@@ -115,9 +115,6 @@ function syncDetails() {
         "     one of these tools actually showed it to you.**",
         "   - Only ask the user to eyeball a screen when the check tool reports itself unavailable (no",
         "     Chromium, or the auth replay failed) — never as a substitute for calling it.",
-        "6. When the verification plan calls for SEO proof on a PUBLIC WEB page, run **" + T.seo + "** after",
-        "   pushing — it checks title/description, ABSOLUTE og: URLs, one H1, JSON-LD, and img alt text.",
-        "   Do not call a reported error a pass. (Read the palbuilder-seo skill first when it\'s present.)",
         "",
         "**Building a whole project?** The `pal-spec` skill interviews the user until they approve",
         "GOAL.md (the outcome and acceptance checks, each with a `pal_exercise` script where it can be",
