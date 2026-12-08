@@ -271,12 +271,13 @@ JS, data access, background jobs, WebSockets, and email.
 **UI quality:** `palbuilder-frontend` carries a short CSS-reuse rule and an on-demand
 `references/ui-quality.md` bar (hierarchy, states, contrast, 390px mobile) for visible UI work.
 
-**Goal-to-ship (autonomous builds):**
+**Direct method (the default):** **`pal-fix`** handles bugs, enhancements, and new features in an existing pal with no goal file: reproduce or inspect → state one to five done-when checks (confirm first for schema, destructive, or permission changes) → minimal diff → push → prove each check.
 
-1. **`pal-spec`** asks about what you want in plain language (no coding knowledge needed), confirms a plain-English summary, and writes `GOAL.md` (the approved outcome and acceptance checks, each with a runnable `pal_exercise` script where it can be scripted, plus fixed contracts, constraints, and non-goals). A fresh-context reviewer checks every script against its sentence before you approve.
+**Goal-to-ship (optional, for a new pal, multi-session work, or when you ask for a spec):**
+
+1. **`pal-spec`** mines what it can, sends one proposal in plain language (no coding knowledge needed) with the summary, check sentences, and open questions, and writes `GOAL.md` (the approved outcome and acceptance checks, each with a runnable `pal_exercise` script where it can be scripted, plus fixed contracts, constraints, and non-goals). A fresh-context reviewer checks every script against its sentence before you approve.
 2. **`pal-loop`** builds it: plan, delegate the code to a builder subagent, push, then verify the acceptance checks with `pal_exercise` and a fresh-context verifier. Failing checks go back to the same builder; after three rounds the check becomes a recorded blocker. Write-the-least-code restraint applies by default.
 3. **`pal-review`** checks a finished build against the goal in a fresh context and returns a verdict + fix list. It runs at the end only, and only when your review setting asks for it.
-4. **`pal-fix`** handles bugs and small enhancements without the goal ceremony: reproduce (or inspect) → minimal diff → prove it.
 
 Existing pals need no onboarding phase: inspect the area you are changing, use `pal_impact` when
 dependency risk is unclear, edit, and verify in proportion to the change.

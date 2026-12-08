@@ -37,8 +37,20 @@ test("pal-fix proves the fix proportionally instead of running the whole ladder"
     assert.match(palFix, /only when the fix reaches beyond itself/i,
         "regression must be conditional, not automatic");
     assert.match(palFix, /## The enhancement loop/);
-    assert.match(palFix, /new page or screen, a new dataset or schema change[\s\S]*permission or security redesign/,
-        "pal-fix escalates scope that needs a goal");
+    assert.match(palFix, /new page or screen, a new dataset or schema change[\s\S]*permission or security redesign[\s\S]*stays direct[\s\S]*\*\*confirm first\*\*/,
+        "size alone does not escalate: risky direct changes confirm first");
+});
+
+test("the direct method is the default; a written GOAL.md is opt-in", () => {
+    assert.match(palFix, /^description: "Default for any change to an existing pal/m,
+        "pal-fix's description routes ordinary work to it");
+    assert.match(palFix, /## Use pal-spec instead only when/);
+    assert.match(palFix, /user asks for a spec, plan, or GOAL\.md/);
+    assert.match(palFix, /State the done-when checks/, "direct work still states checks before building");
+    assert.match(palFix, /Confirm first, in one short message/, "schema/destructive/permission changes confirm once");
+    assert.match(palSpec, /^description: "Optional\./m, "pal-spec is opt-in");
+    assert.match(palSpec, /send one proposal the user can correct/, "no long interview");
+    assert.match(palSpec, /5\. Done when:/, "the proposal carries the check sentences");
 });
 
 test("pal-init is gone from the bundled lifecycle", () => {

@@ -1,22 +1,28 @@
 ---
 name: pal-fix
-description: "Load for an existing-pal bug fix or small, bounded enhancement (add a filter, column, field, or check). Escalate new pages, datasets, schema, or permission changes to pal-spec."
+description: "Default for any change to an existing pal (the direct method): bug fixes, enhancements, new pages, fields, datasets, or workflows. Use pal-spec only when the user asks for a spec or plan, for a new pal from scratch, or for multi-session work."
 ---
 
-# pal-fix — bug fixes and small enhancements, minimal diff, prove it
+# pal-fix — the direct method: done-when checks, minimal diff, prove it
 
-Two lightweight paths for an existing pal, with no GOAL.md, build plan, or approval round:
+The default path for work in an existing pal. No GOAL.md, build plan, or interview:
 
 - **Bug fix** — reproduce → root cause → minimal correction → prove it (the fix loop below).
-- **Small enhancement** — inspect current behavior → one-line success condition → localized
+- **Enhancement or new feature** — inspect current behavior → done-when checks → localized
   change → prove it (the enhancement loop below).
 
-## Escalate FIRST — is this small?
+## Use pal-spec instead only when
 
-Route to **pal-spec** when the change needs a new page or screen, a new dataset or schema change,
-several connected workflows, a permission or security redesign, new destructive behavior, or would
-contradict an approved GOAL.md check, fixed contract, or constraint. Judge by risk and scope, not
-file count. A business rule the user has not decided is a question, not a guess.
+- the user asks for a spec, plan, or GOAL.md;
+- it is a new pal from scratch;
+- the work will span more than one session, so the checks must survive in a file; or
+- several business decisions are open that one short confirmation cannot settle.
+
+Size alone is not a reason: a new page or screen, a new dataset or schema change, several
+connected workflows, a permission or security redesign, or new destructive behavior stays direct,
+but **confirm first** (enhancement loop step 2). A change that would contradict an approved GOAL.md
+check, fixed contract, or constraint is the user's decision: ask. A business rule the user has not
+decided is a question, not a guess.
 
 A fix to a widely-used fragment or workflow is still a fix — it just gets wider verification.
 
@@ -64,12 +70,18 @@ A fix to a widely-used fragment or workflow is still a fix — it just gets wide
 1. **Inspect current behavior** at the touched surface (`pal_fetch`/`pal_screenshot`/`pal_exercise`,
    or the code path) — a new feature has no failure to reproduce. Run `pal_impact` before editing a
    referenced page or fragment.
-2. **State the success condition** in one line the user would recognize (e.g. "typing in Search
-   narrows the employee table by name"). Ask only if it hides a business decision.
+2. **State the done-when checks** — one to five lines the user would recognize, each an
+   observable end state (e.g. "typing in Search narrows the employee table by name"). Include the
+   rejection path that matters (invalid input, forbidden action). More than five means the change
+   is too big for one pass: split it.
+   **Confirm first, in one short message,** when the change adds a dataset or schema change,
+   deletes or overwrites data, changes who can see or do what, or hides a business decision:
+   show the checks and the risky part, and wait for a yes. Otherwise state the checks and proceed.
 3. **Localized change** — fix-loop steps 2–3: the restraint ladder, reuse, and a prefactor only
-   when the structure fights the change.
-4. **Prove it** — `pal_push`, then check the success condition at the cheapest seam the
-   verification policy allows; report as in step 6.
+   when the structure fights the change. A new page or workflow follows the owning
+   `palbuilder-*` skill.
+4. **Prove it** — `pal_push`, then check each done-when line at the cheapest seam the
+   verification policy allows; report as in step 6, one line per check with its evidence.
 
 ## Inherited rules
 

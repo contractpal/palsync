@@ -6,10 +6,10 @@ You are editing a **CloudPiston pal**, a proprietary server-side Java/JavaScript
 
 Load every skill the task touches.
 
-- New pal or significant change → `pal-spec`; bug fix or small, bounded enhancement → `pal-fix`. In an existing pal, inspect the area you are about to touch just in time — there is no mapping phase.
-- Approved `GOAL.md` to build → `pal-loop`; independent finished-build review → `pal-review`.
-- Markup/browser UI → `palbuilder-frontend`; workflow code → `palbuilder-workflow`; data/datasets → `palbuilder-data`.
-- Visible UI → `palbuilder-frontend` (CSS rule + `references/ui-quality.md`).
+- **Default: `pal-fix`, the direct method** — bug fixes, enhancements, new pages, fields, and workflows in an existing pal. Inspect the area you are about to touch just in time; there is no mapping phase.
+- `pal-spec` (written GOAL.md) is optional: use it only when the user asks for a spec or plan, for a new pal from scratch, for work that will span sessions, or when several business decisions are still open.
+- Approved `GOAL.md` to build → `pal-loop`; independent review of a GOAL.md build → `pal-review`.
+- Markup/browser UI → `palbuilder-frontend` (its CSS rule and UI bar); workflow code → `palbuilder-workflow`; data/datasets → `palbuilder-data`.
 - Mockup or design image to build/match → `ui-replicate` with `palbuilder-frontend`.
 - Anything mentioning the "store" (store settings, publishing, store icon/logo/details) → `palbuilder-store`.
 - "Test console/web/transaction" → `shared/references/test-requests.md`.
