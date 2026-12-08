@@ -2,11 +2,19 @@
 
 You are editing a **CloudPiston pal**, a proprietary server-side Java/JavaScript dialect you do not know from training. **Never invent PalBuilder syntax, tags, attributes, manifest shapes, or API methods.** Load the owning skill/reference before editing.
 
+## The loop
+
+1. **Pull** — `pal_pull` before you make any changes.
+2. **Read and scout** — read the files you will touch and what calls them; `pal_impact` before you edit a shared page or fragment.
+3. **Scope** — state the done-when checks (`pal-fix`); confirm first only for schema, destructive, or permission changes.
+4. **Edit** — the smallest diff that meets the checks.
+5. **Check** — the post-write hook lints each file you write; fix what it reports.
+6. **Push** — `pal_push` after each working slice, not only at the end. It is the full validation gate and the server save, and runtime tools see only the pushed version. Push policy `checkpoint` → ask first.
+7. **Verify** — prove each done-when check on the pushed version with a tool (`shared/references/verification.md`). Failed → back to step 4.
+
 ## Route before you edit
 
 Load every skill the task touches.
-
-Run `pal_pull` before you make any changes.
 
 - **Default: `pal-fix`, the direct method** — bug fixes, enhancements, new pages, fields, and workflows in an existing pal. Inspect the area you are about to touch just in time; there is no mapping phase.
 - `pal-spec` (written GOAL.md) is optional: use it only when the user asks for a spec or plan, for a new pal from scratch, for work that will span sessions, or when several business decisions are still open.
