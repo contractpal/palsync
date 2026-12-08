@@ -47,7 +47,7 @@ If fresh-context reviewer dispatch fails, do not silently self-review. Put `BIAS
 - Every nav link routes to a real page — no dead links.
 - Every acceptance check actually met — the full set. Read each check's script: a script that
   would pass without the behavior its sentence names is a finding, even if it passed.
-- Check new-pal resource ordering against `../shared/references/css-conventions.md`; existing pals are not retrofitted unless the goal says so.
+- Check new-pal resource ordering; existing pals are not retrofitted unless the goal says so.
 - Constraints and non-goals not violated; datasets the pal only consumes not altered.
 
 Output: per-criterion PASS / FAIL with evidence, citing each finding's check id or GOAL.md section. The
@@ -84,7 +84,7 @@ proof artifact for rendered output or data effects.
   `possible`; omit `possible` unless there are none of the other kind. No extra file reads for
   this beyond the listed spans; no fix tasks.
 
-- Copy on-brand per BRAND_VOICE and any brand constraints in the goal, not just present?
+- Copy on-brand per the GOAL.md constraints and copy, not just present?
 - Layout meets `ui-quality.md`: hierarchy, primary action, grouping, states.
 - Colors and fonts in `styles/styles.css` are coherent and match any brand constraints the goal
   records.
@@ -105,7 +105,7 @@ Try `pal_screenshot` (or the `palsync screenshot` CLI on non-MCP harnesses) per 
   visual failure; list each rule and screenshot as evidence. Audit warnings must be fixed or
   individually justified, never silently ignored.
 - Apply platform-chrome exceptions outside `#cp-root` only through `../shared/references/console-chrome-exception.md`; quote the required evidence.
-- IF `for t in $(rg -oN 'class="[^"]*"' fragments/ pages/ | sed -E 's/.*class="//; s/"$//' | tr ' ' '\n' | grep -v '\$' | sort -u); do rg -q "\\.$t\\b" styles/ || echo "$t"; done` prints a class token, THEN fail each printed token as undefined — it appears in markup but no shipped stylesheet defines it, so that element renders unstyled. Usual offenders: Bootstrap muscle-memory names (`btn`, `btn-primary`, `form-control`, `badge`, `alert-danger`). The fix is an existing class from the shipped stylesheets, or a new rule in readable `styles/styles.css`.
+- IF `for t in $(rg -oN 'class="[^"]*"' fragments/ pages/ | sed -E 's/.*class="//; s/"$//' | tr ' ' '\n' | grep -v '\$' | sort -u); do rg -q "\\.$t\\b" styles/ || echo "$t"; done` prints a class token, THEN report it as a finding — it appears in markup but no shipped stylesheet defines it, so that element renders unstyled — unless it resolves to runtime CSS or a recorded local style. A finding, not a FAIL gate by itself; the fix is an existing class from the shipped stylesheets, or a new rule in readable `styles/styles.css`. Usual offenders: Bootstrap muscle-memory names (`btn`, `btn-primary`, `form-control`, `badge`, `alert-danger`).
 - IF an Actions `td` contains two or more controls without a shared wrapper, fail it.
   Button variants alone do not provide grouping or mobile wrapping. If mutually exclusive state
   transitions (such as Check out and Check in) render together for one row, fail action/state

@@ -220,7 +220,7 @@ Key attributes:
 | `action` | Workflow action invoked on upload. |
 | `ajax-handler` | Client-side function invoked instead of/alongside the action. |
 | `validate` | Function run first — in the local script if provided, else in the context of the container page. |
-| `stylesheet` | The upload widget is iframe-loaded — style it with `stylesheet`, not `style`/`class` (see `palbuilder-frontend/references/tags.md` for the general `c:upload` styling restriction). |
+| `stylesheet` | The upload widget is iframe-loaded — style it with `stylesheet`, not `style`/`class` (see `palbuilder-frontend/references/c-tags.md` for the general `c:upload` styling restriction). |
 | `provider` / `providerSettings` | Route the upload straight to a specific storage provider (CDN). |
 | `multiple` | Allow multiple files in one input. |
 | `cancelAction` / `cancelText` | Cancel handling. |

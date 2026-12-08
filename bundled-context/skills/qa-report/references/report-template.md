@@ -16,7 +16,7 @@
 **Review usage window:** `<pal_stats review phase row or not available>`
 **Build model:** `<exact model id>` (effort `<reasoning effort>`)
 **QA/report model:** `<exact model id>` if different from build model
-**Run mode:** `<spec mode>` / `<run mode>`
+**Run mode:** `<goal mode>` / `<run mode>`
 **Policy:** verification `<fast | standard | thorough>` / final review `<off | ask | auto>`
 
 ## Executive verdict
