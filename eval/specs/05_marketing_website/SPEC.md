@@ -169,6 +169,8 @@ WEB pages:
 - [ ] pal_preview/pal_fetch Services contains exact H1 `Services for teams outgrowing spreadsheets`.
 - [ ] pal_preview/pal_fetch About contains exact H1 `Built for practical operators`.
 - [ ] pal_preview/pal_fetch Contact contains exact H1 `Plan the next steady week`.
+- [ ] pal_fetch of Home, Services, About, and Contact shows the exact §7 title, description, canonical,
+  absolute og:image, and valid JSON-LD.
 - [ ] VISUAL hierarchy (Home): split MarketingHero and `What gets steadier` OutcomeList share the
       first desktop viewport; one primary + quieter secondary CTA; H1 does not dominate the whole
       viewport; CTA and FooterNav follow without unexplained blank bands.
