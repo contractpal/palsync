@@ -174,6 +174,28 @@ function plan({ verification = DEFAULTS.verification, risk = "low", surface = fa
     return { verification, risk, steps };
 }
 
+// One line for pal_push: the steps that still need to run AFTER the save. Static checks and the
+// push itself are already done by then; a plan with nothing left returns null so nothing is shown.
+// Labels stay in the plan's own vocabulary (see STEP_TITLES) so the skills read the same words.
+const POST_PUSH_LABEL = {
+    compile: "compile",
+    render: "render desktop",
+    "render-mobile": "render mobile",
+    behavior: "behavior",
+    regression: "regression"
+};
+const POST_PUSH_LINE_CAP = 200;
+
+function postPushLine(result) {
+    if (!result || !Array.isArray(result.steps)) return null;
+    const steps = result.steps
+        .filter(step => step && step.run && POST_PUSH_LABEL[step.id])
+        .map(step => POST_PUSH_LABEL[step.id]);
+    if (!steps.length) return null;
+    const line = "Verify next (" + result.verification + "): " + steps.join("; ");
+    return line.length > POST_PUSH_LINE_CAP ? line.slice(0, POST_PUSH_LINE_CAP - 3) + "..." : line;
+}
+
 // Rendered plan: what will run, and what will not and why. Kept to a few short lines.
 function formatPlan(result, policy = resolve()) {
     const lines = [summaryLine(policy)];
@@ -190,5 +212,5 @@ function formatPlan(result, policy = resolve()) {
 module.exports = {
     VERIFICATION_LEVELS, REVIEW_MODES, DEFAULTS,
     VERIFICATION_LABEL, VERIFICATION_HELP, REVIEW_LABEL, REVIEW_HELP,
-    normalize, resolve, set, summaryLine, classifyChange, plan, formatPlan
+    normalize, resolve, set, summaryLine, classifyChange, plan, postPushLine, formatPlan
 };

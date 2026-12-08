@@ -130,18 +130,22 @@ function addWorkspaceGateFindings(workspaceDir, findings) {
 //     changed files (the prior behavior) — we can't tell new from old without the content.
 // Returns the standard { errors, warnings, findings, filesChecked, scope } shape.
 function gateLint(record, workspaceDir) {
-    if (!record || !record.fileHashes) return validateWorkspace(workspaceDir); // no diff possible
+    if (!record || !record.fileHashes) return Object.assign(validateWorkspace(workspaceDir), { changedPaths: null, manifestOnly: false }); // no diff possible
     const d = diffWorkspace(record, workspaceDir);
     const changed = [...d.added, ...d.changed];
     // localDrift reports manifest edits separately because pull treats them specially. The push
     // gate still needs pal.json in its per-file baseline diff (e.g. unknownPalJsonKey).
     if (d.manifestChanged) changed.push("pal.json");
+    // Every path this change touches, for callers that classify it (pal_push's "Verify next"
+    // line). Deletions are not linted below, but they are part of the change.
+    const changedPaths = [...changed, ...d.deleted].sort();
+    const result = (extra) => Object.assign(extra, { changedPaths, manifestOnly: !!d.manifestOnly });
     if (!changed.length) {
         const findings = [];
         addWorkspaceGateFindings(workspaceDir, findings);
-        return { errors: findings.filter(f => f.severity === "error").length,
+        return result({ errors: findings.filter(f => f.severity === "error").length,
                  warnings: findings.filter(f => f.severity === "warn").length,
-                 findings, filesChecked: 0, scope: "new-errors" };
+                 findings, filesChecked: 0, scope: "new-errors" });
     }
     const addedSet = new Set(d.added);
     // Libraries are linted against their hosts' CURRENT declarations (host + library may both
@@ -186,7 +190,7 @@ function gateLint(record, workspaceDir) {
     addWorkspaceGateFindings(workspaceDir, findings);
     const errors = findings.filter(f => f.severity === "error").length;
     const warnings = findings.filter(f => f.severity === "warn").length;
-    return { errors, warnings, findings, filesChecked: changed.length, scope: haveBaselineContent ? "new-errors" : "changed" };
+    return result({ errors, warnings, findings, filesChecked: changed.length, scope: haveBaselineContent ? "new-errors" : "changed" });
 }
 
 // Best-effort: the set of entry-strings the server already has, per uncreatable type, parsed
@@ -447,6 +451,10 @@ async function push(session, record, workspaceDir, { force = false, overrideLock
              forced: !!force, filesPushed: repositoryPlan ? repositoryPlan.contentRels.size : injected.length,
              repositoryItems: repositoryPlan ? repositoryPlan.items.length : undefined, strayCreatable, validation,
              newMarker: record.lastModifiedDate, skipped, lint, skippedValidation,
+             // The pre-save change, so callers can name the runtime checks this push needs. The
+             // caller's refreshBaseline rewrites fileHashes after this returns, so a later diff
+             // would be empty. null on a legacy record that cannot name files.
+             changedPaths: lint.changedPaths || null, manifestOnly: !!lint.manifestOnly,
              serverPaths: pushedPaths, webRegistered, consoleRegistered, prunedFolders,
              sourceControlEnabled, commitMessage: finalCommitMessage };
 }

@@ -19,6 +19,8 @@ const { syncDatasets } = require("../core/datasets");
 const { upsertData, deleteData, upsertDataList, deleteDataList } = require("../core/dataObjects");
 const { validateWorkspace, formatValidation: formatLint } = require("../core/validate");
 const { buildImpactSnapshot } = require("../core/validate/snapshot");
+const policy = require("../core/policy");
+const verifyPlan = require("../core/verifyPlan");
 const {
     buildStructuralImpact,
     resolveImpactTarget,
@@ -214,6 +216,18 @@ function pushVisibilityFindings(res) {
             message: "File was not pushed: " + (item.reason || "push guard skipped it") });
     }
     return findings;
+}
+
+// The one-line "Verify next" trailer on a successful pal_push: the runtime checks this change
+// still needs, from the same classification `palsync verify` prints. null when nothing runs after
+// the push, or when push could not name its files (legacy record, no per-file baseline).
+function verifyNextLine(workspaceDir, record, res) {
+    if (!res || !Array.isArray(res.changedPaths) || !res.changedPaths.length) return null;
+    try {
+        const { plan } = verifyPlan.changePlan(workspaceDir, record, res.changedPaths,
+            { manifestOnly: !!res.manifestOnly });
+        return policy.postPushLine(plan);
+    } catch (e) { return null; }
 }
 
 function testEnvelopeFindings(res, previewMsg, verdict) {
@@ -2363,6 +2377,8 @@ const TOOLS = [
                 if (!out.evidenceRecorded) out.message +=
                     "\n\n⚠ Push succeeded, but eval evidence persistence failed. " +
                     "This successful push will not be recorded by eval telemetry.";
+                const verifyLine = verifyNextLine(ctx.workspaceDir, ctx.record, res);
+                if (verifyLine) out.message += "\n\n" + verifyLine;
                 return out;
             }
             if (res.refused === "drift") {
