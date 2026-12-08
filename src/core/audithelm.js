@@ -20,7 +20,9 @@ const KEYWORD_IDEA_MODES = ["seeds", "site", "competitor_ranked", "gap"];
 
 // AuditHelm's fixed error vocabulary (api.js agentError).
 const ERROR_HINTS = {
-    invalid_api_key: "AuditHelm rejected the API key (invalid_api_key). Set AUDITHELM_API_KEY to the workspace's current ahk_ key (Settings > Integrations); a new key replaces the old one.",
+    invalid_api_key: "AuditHelm rejected the API key (invalid_api_key). Set AUDITHELM_API_KEY to the workspace's current ahk_ key (Settings > Integrations); a new key replaces the old one. If the same key works on some calls and fails on others, the AuditHelm server is at fault, not the key.",
+    bad_request: "AuditHelm could not read the request (bad_request). The detail names the cause; report it to the AuditHelm owner.",
+    server_error: "AuditHelm failed internally before it could check the API key (server_error). Retry later; report it if it repeats.",
     unknown_action: "AuditHelm did not perform the action (unknown_action). The deployed AuditHelm may not have this action yet, a value (status, assignee) was invalid, or the server failed internally.",
     not_found: "AuditHelm found no such record in this workspace (not_found). Check the id with audithelm_clients or the findings list.",
     check_already_running: "A check is already running or queued for this client (check_already_running).",

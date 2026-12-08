@@ -813,3 +813,16 @@ test("MCP server: audithelm_* tools are listed only when AuditHelm is configured
     const configured = await listed({ AUDITHELM_CP_USER: "user", AUDITHELM_CP_PASS: "pass", AUDITHELM_API_KEY: "ahk_test" });
     assert.equal(configured.length, 12);
 });
+
+test("call: bad_request and server_error keep their own code and hint, not invalid_api_key", async () => {
+    for (const code of ["bad_request", "server_error"]) {
+        const { client } = clientFor({ listClients: { body: { ok: false, error: code, message: "request body is empty" } } });
+        await assert.rejects(client.clients(), e => {
+            assert.equal(e.code, code);
+            assert.match(e.message, new RegExp("\\(" + code + "\\)"));
+            assert.match(e.message, /Detail: request body is empty/);
+            assert.doesNotMatch(e.message, /invalid_api_key/);
+            return true;
+        });
+    }
+});
