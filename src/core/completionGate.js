@@ -1,7 +1,7 @@
 "use strict";
 // Offline completion state machine. It decides only whether lifecycle completion enforcement
 // applies and whether its deterministic evidence is satisfied; it performs no writes or I/O beyond
-// reading workspace files through reviewCheck/goal.
+// reading workspace files through reviewCheck/goal/localDrift.
 //
 // One mode: GOAL.md. Completion requires passing, script-tagged pal_exercise evidence for the
 // CURRENT pushed version. A workspace without GOAL.md is not under completion enforcement.
@@ -12,7 +12,8 @@ const policy = require("./policy");
 // and most have no GOAL.md, so load them only when a GOAL.md exists.
 const lazy = {
     get goal() { return require("./goal"); },
-    get reviewCheck() { return require("./reviewCheck"); }
+    get reviewCheck() { return require("./reviewCheck"); },
+    get localDrift() { return require("./localDrift"); }
 };
 
 function result(state, allow, completionPassed, message, extra = {}) {
@@ -67,6 +68,15 @@ function checkGoal(workspaceDir, parsed, reviewMode) {
         return result("MALFORMED_GOAL", false, false,
             "GOAL.md acceptance-check script(s) are invalid: " +
             invalid.map(check => check.id + " (" + check.scriptError + ")").join(", ") + ".");
+    }
+    // Evidence is keyed to record.localHash, which changes only on push/pull. A local edit after a
+    // passing check leaves that hash untouched, so without this comparison the gate would report
+    // COMPLETE for a workspace that no longer matches the pushed version. Reuse the same drift
+    // check reviewCheck uses (localDrift): it compares the workspace with the push/pull baseline.
+    const drift = lazy.localDrift.diffWorkspace(lazy.goal.readRecord(workspaceDir), workspaceDir);
+    if (drift.dirty) {
+        return result("UNPUSHED_CHANGES", false, false,
+            "Local edits are not pushed. Push, then re-run the checks.", { localDrift: drift });
     }
     const checks = lazy.goal.checkEvidence(workspaceDir, parsed);
     const unverified = checks.filter(check => check.scripted && !check.verified && !check.blocked);

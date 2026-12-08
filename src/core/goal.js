@@ -238,4 +238,4 @@ function formatGoalLint(findings) {
     return lines.join("\n");
 }
 
-module.exports = { GOAL_FILE, parseGoal, readGoal, checkEvidence, lintGoal, formatGoalLint, digestScript };
+module.exports = { GOAL_FILE, parseGoal, readGoal, readRecord, checkEvidence, lintGoal, formatGoalLint, digestScript };
