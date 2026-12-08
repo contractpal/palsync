@@ -10,7 +10,7 @@ You are editing a **CloudPiston pal**, a proprietary server-side Java/JavaScript
 4. **Edit** — the smallest diff that meets the checks.
 5. **Check** — the post-write hook lints each file you write; fix what it reports.
 6. **Push** — `pal_push` after each working slice, not only at the end. It is the full validation gate and the server save, and runtime tools see only the pushed version. Push policy `checkpoint` → ask first.
-7. **Verify** — prove each done-when check on the pushed version with a tool (`shared/references/verification.md`). Failed → back to step 4.
+7. **Verify** — prove each done-when check on the pushed version with a tool; the push result's `Verify next` line names the checks (`shared/references/verification.md`). Failed → back to step 4.
 
 ## Route before you edit
 
