@@ -19,6 +19,8 @@ const { syncDatasets } = require("../core/datasets");
 const { upsertData, deleteData, upsertDataList, deleteDataList } = require("../core/dataObjects");
 const { validateWorkspace, formatValidation: formatLint } = require("../core/validate");
 const { buildImpactSnapshot } = require("../core/validate/snapshot");
+const policy = require("../core/policy");
+const verifyPlan = require("../core/verifyPlan");
 const {
     buildStructuralImpact,
     resolveImpactTarget,
@@ -214,6 +216,18 @@ function pushVisibilityFindings(res) {
             message: "File was not pushed: " + (item.reason || "push guard skipped it") });
     }
     return findings;
+}
+
+// The one-line "Verify next" trailer on a successful pal_push: the runtime checks this change
+// still needs, from the same classification `palsync verify` prints. null when nothing runs after
+// the push, or when push could not name its files (legacy record, no per-file baseline).
+function verifyNextLine(workspaceDir, record, res) {
+    if (!res || !Array.isArray(res.changedPaths) || !res.changedPaths.length) return null;
+    try {
+        const { plan } = verifyPlan.changePlan(workspaceDir, record, res.changedPaths,
+            { manifestOnly: !!res.manifestOnly });
+        return policy.postPushLine(plan);
+    } catch (e) { return null; }
 }
 
 function testEnvelopeFindings(res, previewMsg, verdict) {
@@ -1146,8 +1160,24 @@ const TOOLS = [
                 debug: safe.serverDebug || null
             });
             const projection = testEnvelopeProjection(source);
-            return Object.assign(testActionFields(safe),
+            const out = Object.assign(testActionFields(safe),
                 envelopeFields(ctx.workspaceDir, "pal_test", source, args, projection));
+            // A clean compile is accepted proof in pal-fix, so it leaves the same durable receipt
+            // as pal_exercise. Failures prove nothing and record nothing.
+            if (safe.validated) {
+                out.evidenceRecorded = appendToolEvidence(ctx.workspaceDir, {
+                    tool: "pal_test",
+                    palGuid: ctx.record.palGuid,
+                    marker: ctx.record.lastModifiedDate,
+                    sourceDigest: ctx.record.localHash || undefined,
+                    summary: String(safe.workflowName || safe.kind || "workflow").slice(0, 80),
+                    sessionId: evidenceSessionId(ctx)
+                });
+                if (!out.evidenceRecorded) out.message +=
+                    "\n\n⚠ Compile passed, but test evidence persistence failed. " +
+                    "palsync review check will not count this run.";
+            }
+            return out;
         }
     },
     {
@@ -1418,11 +1448,27 @@ const TOOLS = [
                 const saved = saveSummaryBody(ctx.workspaceDir, "pal_fetch", "fetch-expect-" + path, res);
                 const safe = Object.assign({}, res); delete safe.html;
                 const results = addExpectContext(res.html, chk.results);
-                return withServerDebug(ctx, Object.assign(safe, { pass: chk.pass, results, htmlFile: saved.filePath,
+                const out = Object.assign(safe, { pass: chk.pass, results, htmlFile: saved.filePath,
                     message: formatExpect("Fetched " + path, { status: res.status, bytes: res.bytes }, chk) +
                         "\n  title=" + JSON.stringify(res.title) +
                         (saved.filePath ? "\n  Full body saved to: " + saved.filePath : "") +
-                        expectBodyBlock(res.html, detail) }));
+                        expectBodyBlock(res.html, detail) });
+                // A passing assertion is accepted proof in pal-fix, so it leaves a durable receipt.
+                // Only when the caller gave assertions: a bare fetch proves routing, not content.
+                if (chk.pass) {
+                    out.evidenceRecorded = appendToolEvidence(ctx.workspaceDir, {
+                        tool: "pal_fetch",
+                        palGuid: ctx.record.palGuid,
+                        marker: ctx.record.lastModifiedDate,
+                        sourceDigest: ctx.record.localHash || undefined,
+                        summary: String(path).slice(0, 120),
+                        sessionId: evidenceSessionId(ctx)
+                    });
+                    if (!out.evidenceRecorded) out.message +=
+                        "\n\n⚠ Fetch assertions passed, but evidence persistence failed. " +
+                        "palsync review check will not count this run.";
+                }
+                return withServerDebug(ctx, out);
             }
             if (selector || maxChars) {
                 return withServerDebug(ctx, htmlRegionResult(res, {
@@ -2363,6 +2409,8 @@ const TOOLS = [
                 if (!out.evidenceRecorded) out.message +=
                     "\n\n⚠ Push succeeded, but eval evidence persistence failed. " +
                     "This successful push will not be recorded by eval telemetry.";
+                const verifyLine = verifyNextLine(ctx.workspaceDir, ctx.record, res);
+                if (verifyLine) out.message += "\n\n" + verifyLine;
                 return out;
             }
             if (res.refused === "drift") {
