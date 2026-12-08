@@ -195,6 +195,8 @@ async function openInstanceSessionFromTest(t) {
     const base = u.origin + "/" + (dir ? dir + "/" : "");
     return {
         opened: true, base,
+        // Cookie header of the activated test session (pal-growth's Lighthouse --extra-headers needs it).
+        cookieHeader() { return jar.header(); },
         async fetchPath(path) {
             const target = base + String(path || "").replace(/^\/+/, "");
             const resp = await fetch(target, { headers: jar.cookies.size ? { cookie: jar.header() } : {} });
