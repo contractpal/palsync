@@ -1,29 +1,42 @@
 "use strict";
 // Stop-hook behavior for direct (`pal-fix`) sessions. No GOAL.md means the completion gate is
-// NOT_APPLICABLE and "done" is a self-report, so the hook adds one ADVISORY line when this session
-// pushed but never ran a runtime check on the pushed version. It must never block: Stop fires on
-// every reply, including a reply that ends the turn to ask the user a question.
+// NOT_APPLICABLE and "done" is a self-report, so the hook adds one ADVISORY notice when the current
+// pushed version has no runtime check. It must never block: Stop fires on every reply, including a
+// reply that ends the turn to ask the user a question.
+//
+// The notice is keyed on records (the pushed digest), not sessions: Claude Code sends no session id
+// to the MCP server, so real evidence rows there carry no sessionId.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
+const path = require("node:path");
 const { tmpWorkspace } = require("./helpers");
 const usage = require("../src/core/usage");
+const { FILENAME } = require("../src/core/palsyncfile");
 const { evaluate } = require("../src/core/completionHook");
 
-const SESSION = "11111111-2222-3333-4444-555555555555";
-const OTHER_SESSION = "66666666-7777-8888-9999-aaaaaaaaaaaa";
-const MESSAGE = "You pushed but ran no runtime check on the pushed version.";
+const DIGEST = "digest-pushed";
+const MESSAGE = "The pushed version has no runtime check yet.";
 
-function addEvidence(ws, { tool = "pal_push", sessionId = SESSION, ts = "2026-12-08T10:00:00.000Z" } = {}) {
-    assert.equal(usage.appendToolEvidence(ws, {
-        tool, palGuid: "PAL-1", marker: "M1", sessionId, ts
-    }), true);
+function workspace(localHash = DIGEST) {
+    const ws = tmpWorkspace();
+    fs.writeFileSync(path.join(ws, FILENAME), JSON.stringify({ palGuid: "PAL-1", localHash }));
+    return ws;
 }
 
-test("direct mode: a push with no runtime check after it reminds and never blocks", () => {
-    const ws = tmpWorkspace();
+// Rows as Claude Code writes them: no sessionId.
+function addEvidence(ws, { tool = "pal_push", sourceDigest = DIGEST, ts = "2026-12-08T10:00:00.000Z" } = {}) {
+    assert.equal(usage.appendToolEvidence(ws, { tool, palGuid: "PAL-1", marker: "M1", sourceDigest, ts }), true);
+}
+
+function stop(ws) {
+    return evaluate({ mode: "claude", event: { cwd: ws, session_id: "11111111-2222-3333-4444-555555555555" } });
+}
+
+test("direct mode: a push with no runtime check reminds and never blocks, with no session id on rows", () => {
+    const ws = workspace();
     addEvidence(ws);
-    const out = evaluate({ mode: "claude", event: { cwd: ws, session_id: SESSION } });
+    const out = stop(ws);
     assert.equal(out.gate.state, "NOT_APPLICABLE");
     assert.equal(out.output.decision, undefined, "the reminder must never block");
     assert.equal(out.output.reason, undefined);
@@ -31,44 +44,38 @@ test("direct mode: a push with no runtime check after it reminds and never block
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("direct mode: a proof row after the push clears the reminder", () => {
-    for (const tool of ["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch", "pal_regression"]) {
-        const ws = tmpWorkspace();
+test("direct mode: a proof row for the pushed version clears the reminder", () => {
+    for (const tool of ["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch"]) {
+        const ws = workspace();
         addEvidence(ws);
         addEvidence(ws, { tool, ts: "2026-12-08T10:05:00.000Z" });
-        const out = evaluate({ mode: "claude", event: { cwd: ws, session_id: SESSION } });
-        assert.equal(out.output, null, tool + " after the push must clear the reminder");
+        assert.equal(stop(ws).output, null, tool + " on the pushed version must clear the reminder");
         fs.rmSync(ws, { recursive: true, force: true });
     }
 });
 
-test("direct mode: a proof row BEFORE the latest push does not clear the reminder", () => {
-    const ws = tmpWorkspace();
-    addEvidence(ws, { tool: "pal_exercise", ts: "2026-12-08T09:00:00.000Z" });
+test("direct mode: a proof row for an older version does not clear the reminder", () => {
+    const ws = workspace();
+    addEvidence(ws, { tool: "pal_exercise", sourceDigest: "digest-old", ts: "2026-12-08T09:00:00.000Z" });
     addEvidence(ws);
-    const out = evaluate({ mode: "claude", event: { cwd: ws, session_id: SESSION } });
-    assert.equal(out.output.systemMessage, MESSAGE);
+    assert.equal(stop(ws).output.systemMessage, MESSAGE);
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("direct mode: another session's rows neither trigger nor clear the reminder", () => {
-    const onlyOther = tmpWorkspace();
-    addEvidence(onlyOther, { sessionId: OTHER_SESSION });
-    assert.equal(evaluate({ mode: "claude", event: { cwd: onlyOther, session_id: SESSION } }).output, null,
-        "another session's push must not trigger the reminder");
-    fs.rmSync(onlyOther, { recursive: true, force: true });
-
-    const mixed = tmpWorkspace();
-    addEvidence(mixed);
-    addEvidence(mixed, { tool: "pal_exercise", sessionId: OTHER_SESSION, ts: "2026-12-08T10:05:00.000Z" });
-    assert.equal(evaluate({ mode: "claude", event: { cwd: mixed, session_id: SESSION } }).output.systemMessage,
-        MESSAGE, "another session's proof must not clear this session's reminder");
-    fs.rmSync(mixed, { recursive: true, force: true });
+test("direct mode: a push of an older version (pulled since) emits nothing", () => {
+    const ws = workspace("digest-after-pull");
+    addEvidence(ws);
+    assert.equal(stop(ws).output, null);
+    fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("direct mode: an event with no session_id emits nothing", () => {
-    const ws = tmpWorkspace();
-    addEvidence(ws);
-    assert.equal(evaluate({ mode: "claude", event: { cwd: ws } }).output, null);
-    fs.rmSync(ws, { recursive: true, force: true });
+test("direct mode: no record or no push emits nothing", () => {
+    const noRecord = tmpWorkspace();
+    addEvidence(noRecord);
+    assert.equal(stop(noRecord).output, null);
+    fs.rmSync(noRecord, { recursive: true, force: true });
+
+    const noPush = workspace();
+    assert.equal(stop(noPush).output, null);
+    fs.rmSync(noPush, { recursive: true, force: true });
 });

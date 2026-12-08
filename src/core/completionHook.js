@@ -36,28 +36,30 @@ function claudeStopOutput(gate, { alreadyContinuing = false } = {}) {
 
 // Tools whose success is a runtime check of the PUSHED version. A pal_push row alone proves only
 // that the server was saved; it does not prove the change renders or behaves.
-const PROOF_TOOLS = new Set(["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch", "pal_regression"]);
-const PUSH_WITHOUT_PROOF = "You pushed but ran no runtime check on the pushed version.";
+const PROOF_TOOLS = new Set(["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch"]);
+const PUSH_WITHOUT_PROOF = "The pushed version has no runtime check yet.";
 
 // Direct (`pal-fix`) sessions have no GOAL.md, so completion enforcement does not apply and "done"
-// is a self-report. This is an ADVISORY reminder, never a block: Stop fires on every reply, also
+// is a self-report. This is an ADVISORY notice, never a block: Stop fires on every reply, also
 // when the model stops to ask the user a question, so a block here would interrupt normal turns.
-// It stays silent without an event session_id, because session-scoped evidence cannot be matched.
-function pushedWithoutProof(workspaceDir, sessionId) {
-    if (!sessionId) return null;
+// Keyed on records, not sessions: Claude Code sends no session id to the MCP server, so evidence
+// rows there carry none. The notice fires when the current pushed version (record.localHash) has a
+// pal_push row and no proof row. A pull or a new push changes the hash and retires old rows.
+function pushedWithoutProof(workspaceDir) {
+    // Read the record directly: goal.js is a heavy module and this runs on every Stop.
+    let record = null;
+    try {
+        const fs = require("fs");
+        const path = require("path");
+        record = JSON.parse(fs.readFileSync(path.join(workspaceDir, require("./palsyncfile").FILENAME), "utf8"));
+    } catch (e) { return null; }
+    const digest = record && record.localHash;
+    if (!digest) return null;
     const { readToolEvidence } = require("./usage");
     const rows = readToolEvidence(workspaceDir)
-        .filter(row => row && row.successful === true && row.sessionId === sessionId);
-    let lastPush = null;
-    for (const row of rows) {
-        if (row.tool !== "pal_push") continue;
-        if (!lastPush || String(row.ts || "") >= String(lastPush.ts || "")) lastPush = row;
-    }
-    if (!lastPush) return null;
-    const pushedAt = String(lastPush.ts || "");
-    const proofAfterPush = rows.some(row =>
-        PROOF_TOOLS.has(row.tool) && String(row.ts || "") > pushedAt);
-    return proofAfterPush ? null : PUSH_WITHOUT_PROOF;
+        .filter(row => row && row.successful === true && row.sourceDigest === digest);
+    if (!rows.some(row => row.tool === "pal_push")) return null;
+    return rows.some(row => PROOF_TOOLS.has(row.tool)) ? null : PUSH_WITHOUT_PROOF;
 }
 
 function evaluate({ mode, cwd, event, checkWorkspace = completionGate.checkWorkspace }) {
@@ -66,7 +68,7 @@ function evaluate({ mode, cwd, event, checkWorkspace = completionGate.checkWorks
     const gate = checkWorkspace(workspace);
     const alreadyContinuing = !!(event && event.stop_hook_active);
     const reminder = gate.state === "NOT_APPLICABLE"
-        ? pushedWithoutProof(workspace, event && event.session_id)
+        ? pushedWithoutProof(workspace)
         : null;
     let output;
     if (mode === "claude") {

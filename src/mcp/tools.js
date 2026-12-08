@@ -2402,6 +2402,8 @@ const TOOLS = [
                     tool: "pal_push",
                     palGuid: ctx.record.palGuid,
                     marker: ctx.record.lastModifiedDate,
+                    // refreshBaseline ran above, so this is the digest of the version just pushed.
+                    sourceDigest: ctx.record.localHash || undefined,
                     sessionId: evidenceSessionId(ctx)
                 });
                 if (res.repositoryItems !== undefined) out.message += "\n\nRepository pal: pushed " + res.repositoryItems + " file change(s) (" + res.filesPushed +
