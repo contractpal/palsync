@@ -332,7 +332,7 @@ and won't pick up a new release until it's updated to match.
 
 A signed-and-notarized build that `electron-builder` completed without error is **not** enough
 evidence it actually runs — the 0.9.0 Mac release shipped in exactly that state, completely
-broken (see `gui/BACKLOG.md`'s asar-corruption writeup), and getting 0.9.1 through 0.9.3 each
+broken, and getting 0.9.1 through 0.9.3 each
 surfaced a *different* way "it built fine" and "it actually works" can diverge. Do all of these,
 in order, before uploading:
 
