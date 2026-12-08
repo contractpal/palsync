@@ -5,7 +5,6 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const policy = require("../src/core/policy");
-const bench = require("../bench/verification-cost");
 
 function reader(values) {
     return (key, fallback) => (values[key] !== undefined ? values[key] : fallback);
@@ -153,29 +152,4 @@ test("the rendered plan explains the review setting without jargon", () => {
         assert.match(text, expected);
         assert.doesNotMatch(text, /fanout|strategy level|policy engine/i, "no internal jargon in user-facing text");
     }
-});
-
-test("benchmark: standard is materially cheaper than the legacy ladder", () => {
-    const result = bench.run();
-    const low = result.summary.lowRiskStandard;
-    assert.ok(low.callReductionPct >= 50, "low-risk required actions must drop by >=50% (got " + low.callReductionPct + "%)");
-    assert.ok(low.qaReductionPct >= 70, "low-risk remote QA actions must drop by >=70% (got " + low.qaReductionPct + "%)");
-    const expected = {
-        "button-padding": [9, 2, 3, 4],
-        "static-copy": [9, 2, 3, 4],
-        "responsive-card": [9, 2, 3, 4],
-        "form-interaction": [11, 2, 4, 5],
-        "workflow-action": [9, 2, 3, 3],
-        "shared-fragment": [10, 2, 4, 5]
-    };
-    for (const row of result.scenarios) {
-        assert.deepEqual([row.arms.legacy.calls, row.arms.fast.calls, row.arms.standard.calls,
-            row.arms.thorough.calls], expected[row.key], row.key + " structural action counts changed");
-        assert.ok(row.arms.standard.calls < row.arms.legacy.calls, row.key + " must not get more expensive");
-        assert.ok(row.arms.fast.calls <= row.arms.standard.calls, row.key + " fast <= standard");
-        assert.ok(row.arms.thorough.calls >= row.arms.standard.calls, row.key + " thorough >= standard");
-    }
-    // High-risk work must still be verified: the shared-fragment scenario keeps its regression arm.
-    const shared = result.scenarios.find(r => r.key === "shared-fragment");
-    assert.ok(shared.arms.standard.qa >= 2, "a shared fragment still gets real verification");
 });

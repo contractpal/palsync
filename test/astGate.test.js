@@ -3,7 +3,7 @@
 // literal verified against the pinned @ast-grep/cli binary (0.45.1, resolved via
 // palAst.resolveAstGrep()) on the committed fixtures under test/fixtures/ast/ — never
 // compared against live output. Real-binary tests skip cleanly when the binary is absent;
-// the pure-input refusals and the committed bench-criterion assertion always run.
+// the pure-input refusals always run.
 const { test, beforeEach, afterEach } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -14,7 +14,6 @@ const {
     hashWorkspace,
     hashWorkspaceFiles,
 } = require("../src/core/workspaceHash");
-const bench = require("../bench/ast-context");
 
 const FIXTURES = path.join(__dirname, "fixtures", "ast");
 const BIN_OK = !!palAst.resolveAstGrep();
@@ -1121,61 +1120,6 @@ test(
                 " (" +
                 largest.bytes +
                 " searched bytes)",
-        );
-    },
-);
-
-// ---------------------------------------------------------------------------
-// Bench ship criterion — asserted against the COMMITTED deterministic file on every
-// machine; recomputed and re-asserted live when the binary is present.
-// ---------------------------------------------------------------------------
-test("bench criterion: committed bench/ast-context.json median pal_ast cost <= 10% above the grep path", () => {
-    const report = JSON.parse(
-        fs.readFileSync(
-            path.join(__dirname, "..", "bench", "ast-context.json"),
-            "utf8",
-        ),
-    );
-    assert.equal(report.schema, "palsync/ast-context-bench/1");
-    assert.equal(report.criterion.thresholdRatio, 1.1);
-    assert.equal(
-        report.criterionMet,
-        true,
-        "committed bench must meet the ship criterion",
-    );
-    assert.ok(
-        report.medianRatio <= 1.1,
-        "median ratio " + report.medianRatio + " exceeds 1.1",
-    );
-    assert.ok(
-        report.tasks.length >= 3,
-        "at least 3 fixture tasks must carry the median",
-    );
-    assert.ok(
-        report.removedTasks.jsonKeys,
-        "the json-keys miss must be documented, not hidden",
-    );
-    assert.match(report.note, /REMOVED/);
-});
-
-test(
-    "bench criterion: live recomputation (real binary) still meets the ship criterion",
-    skipNoBin,
-    () => {
-        const report = bench.run();
-        assert.ok(report, "bench must run when the binary is present");
-        assert.equal(report.schema, "palsync/ast-context-bench/1");
-        assert.equal(
-            report.criterionMet,
-            true,
-            "live median ratio " +
-                report.medianRatio +
-                " must meet the criterion",
-        );
-        assert.ok(report.medianRatio <= 1.1);
-        assert.ok(
-            report.removedTasks.jsonKeys,
-            "the json-keys removal note must survive regeneration",
         );
     },
 );

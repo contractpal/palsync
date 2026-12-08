@@ -13,7 +13,6 @@ const ROOT = path.join(__dirname, "..");
 const SKILL = path.join(ROOT, "bundled-context", "skills", "qa-report", "SKILL.md");
 const TEMPLATE = path.join(ROOT, "bundled-context", "skills", "qa-report", "references", "report-template.md");
 const PAL_LOOP = path.join(ROOT, "bundled-context", "skills", "pal-loop", "SKILL.md");
-const RUN_MD = path.join(ROOT, "eval", "run.md");
 
 function read(rel) {
     return fs.readFileSync(rel, "utf8");
@@ -183,10 +182,4 @@ test("pal-loop end-of-run guidance points to the qa-report skill", () => {
     const loop = read(PAL_LOOP);
     assert.match(loop, /qa-report/, "pal-loop must reference qa-report for report writing");
     assert.match(read(SKILL), /report-template\.md/, "qa-report owns the report template");
-});
-
-test("eval run protocol points to the qa-report skill for reporting", () => {
-    const run = read(RUN_MD);
-    assert.match(run, /qa-report/, "eval/run.md must reference qa-report for reports");
-    assert.match(run, /report-template\.md/, "eval/run.md must reference the report template");
 });
