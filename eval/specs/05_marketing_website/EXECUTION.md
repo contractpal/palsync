@@ -38,7 +38,7 @@ Checkpoints: after T3 (Home renders), after T5 (crawler files), final after T6.
 | T2 | shared full-width nav/footer + routePage | standard | §3, §4 global navigation, §5 routePage | T1 | todo | focus-only skip link; familiar non-pill nav; every label routes to matching H1; pal_validate 0 |
 | T3 | Home split hero + outcome proof composition | standard | §4 Home, §6 Home, §12 | T2 | todo | exact Home copy; `What gets steadier` outcomes share first desktop viewport; desktop screenshot audit errors 0 |
 | T4 | distinct Services/About/Contact compositions | standard | §4 Services, §4 About, §4 Contact, §6 | T3 | todo | Services numbered list, About editorial split, compact Contact panel; exact copy; no cloned generic template; pal_test VALIDATED |
-| T5 | SEO head values + crawler files | standard | §5 robotsTxt/sitemapXml/llmsTxt, §7, §12 | T4 | todo | robots.txt/sitemap.xml/llms.txt return non-HTML crawler bodies with exact §4/§7 strings |
+| T5 | SEO head values + crawler files | standard | §5 robotsTxt/sitemapXml/llmsTxt, §7, §12 | T4 | todo | pal_fetch of Home, Services, About, and Contact shows the exact §7 title, description, canonical, absolute og:image, and valid JSON-LD; robots.txt/sitemap.xml/llms.txt return non-HTML crawler bodies with exact §4/§7 strings |
 | T6 | final route/SEO/visual audit + refinement | standard | §12 | T5 | todo | pal_validate/test pass; desktop + mobile screenshots for all routes have designAudit errors 0; rubric average >=1.5 with focal point/spacing/responsive =2 and no 0; changed viewports re-captured; routing still passes |
 
 ## Checkpoints (append-only, one line per completed task)
