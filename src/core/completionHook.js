@@ -34,16 +34,49 @@ function claudeStopOutput(gate, { alreadyContinuing = false } = {}) {
     return { decision: "block", reason: gate.message };
 }
 
+// Tools whose success is a runtime check of the PUSHED version. A pal_push row alone proves only
+// that the server was saved; it does not prove the change renders or behaves.
+const PROOF_TOOLS = new Set(["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch", "pal_regression"]);
+const PUSH_WITHOUT_PROOF = "You pushed but ran no runtime check on the pushed version.";
+
+// Direct (`pal-fix`) sessions have no GOAL.md, so completion enforcement does not apply and "done"
+// is a self-report. This is an ADVISORY reminder, never a block: Stop fires on every reply, also
+// when the model stops to ask the user a question, so a block here would interrupt normal turns.
+// It stays silent without an event session_id, because session-scoped evidence cannot be matched.
+function pushedWithoutProof(workspaceDir, sessionId) {
+    if (!sessionId) return null;
+    const { readToolEvidence } = require("./usage");
+    const rows = readToolEvidence(workspaceDir)
+        .filter(row => row && row.successful === true && row.sessionId === sessionId);
+    let lastPush = null;
+    for (const row of rows) {
+        if (row.tool !== "pal_push") continue;
+        if (!lastPush || String(row.ts || "") >= String(lastPush.ts || "")) lastPush = row;
+    }
+    if (!lastPush) return null;
+    const pushedAt = String(lastPush.ts || "");
+    const proofAfterPush = rows.some(row =>
+        PROOF_TOOLS.has(row.tool) && String(row.ts || "") > pushedAt);
+    return proofAfterPush ? null : PUSH_WITHOUT_PROOF;
+}
+
 function evaluate({ mode, cwd, event, checkWorkspace = completionGate.checkWorkspace }) {
     const workspace = cwd || (event && event.cwd);
     if (!workspace) throw new Error("hook event has no cwd");
     const gate = checkWorkspace(workspace);
     const alreadyContinuing = !!(event && event.stop_hook_active);
-    return {
-        gate,
-        alreadyContinuing,
-        output: mode === "claude" ? claudeStopOutput(gate, { alreadyContinuing }) : gate
-    };
+    const reminder = gate.state === "NOT_APPLICABLE"
+        ? pushedWithoutProof(workspace, event && event.session_id)
+        : null;
+    let output;
+    if (mode === "claude") {
+        output = claudeStopOutput(gate, { alreadyContinuing });
+        // Only ever attaches to an already-allowed stop: this branch cannot produce a block.
+        if (!output && reminder) output = { systemMessage: reminder };
+    } else {
+        output = gate;
+    }
+    return { gate, alreadyContinuing, reminder, output };
 }
 
 module.exports = { claudeStopOutput, evaluate };
