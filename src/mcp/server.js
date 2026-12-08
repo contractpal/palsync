@@ -11,7 +11,6 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { TOOLS, ensureFreshStart } = require("./tools");
-const { audithelmTools } = require("./audithelmTools");
 const { buildContext } = require("./context");
 const usage = require("../core/usage");
 const lintCache = require("../core/lintCache");
@@ -19,7 +18,7 @@ const { stableStringify } = require("../core/stableStringify");
 const { serializeToolDefinitions } = require("./toolSchema");
 const { ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
 const pkg = require("../../package.json");
-const SERVER_INSTRUCTIONS = "PalSync runtime tools act on the LAST PUSHED server version. Push local changes with pal_push before runtime tests, previews, screenshots, fetches, exercises, tunnels, or SEO audits.";
+const SERVER_INSTRUCTIONS = "PalSync runtime tools act on the LAST PUSHED server version. Push local changes with pal_push before runtime tests, previews, screenshots, fetches, exercises, or tunnels.";
 // The server never gates tools: every TOOLS entry is registered and listed unconditionally.
 // Prompt-side activation belongs to the harness (Pi's native extension calls pi.setActiveTools),
 // and a server-side profile would only duplicate that gate and reject the tools it activated.
@@ -35,8 +34,8 @@ function byToolName(a, b) {
 function logErr(msg) { try { process.stderr.write("[palsync-mcp] " + msg + "\n"); } catch (e) { /* stderr gone */ } }
 function stackOf(err) { return err && err.stack ? err.stack : String(err); }
 
-// audithelmOptions go to audithelmConfig (keychain/resolvePassword injection in tests).
-function createServer(getCtx, workspaceDir, { env = process.env, audithelmOptions = {} } = {}) {
+// createServer never blocks on the network: tool registration is side-effect-free.
+function createServer(getCtx, workspaceDir) {
     // In-memory only: a first stats call is a real zero for this MCP process, never prior PID data.
     usage.initializeUsageTally(workspaceDir);
     // Pi's MCP adapter lists tools but does not surface initialize-result instructions to the model,
@@ -47,49 +46,14 @@ function createServer(getCtx, workspaceDir, { env = process.env, audithelmOption
     );
     // tools/list is served in code-point name order (see the handler below). Sort a COPY — never
     // mutate the exported TOOLS order (tests/tools import it).
-    // AuditHelm tools join only when AuditHelm is configured, so other sessions pay no tool bytes.
-    // When they are absent at startup, every tool call re-checks the config; the first time it is
-    // present they are registered once on the live server (the SDK sends tools/list_changed).
-    const audithelmOpts = Object.assign({ workspaceDir }, audithelmOptions);
-    const startupAudithelm = audithelmTools(env, audithelmOpts);
-    let audithelmRegistered = startupAudithelm.length > 0;
-    const pending = TOOLS.concat(startupAudithelm).map(t => ({ name: t.name, tool: t }));
+    const pending = TOOLS.map(t => ({ name: t.name, tool: t }));
     pending.sort(byToolName);
     let definitions = [];
-    function refreshAudithelm() {
-        if (audithelmRegistered) return;
-        let added;
-        try { added = audithelmTools(env, audithelmOpts); } catch (err) { return; }
-        if (!added.length) return;
-        // A tool already listed (from an earlier partial registration) is never registered twice.
-        const listed = new Set(pending.map(entry => entry.name));
-        const fresh = added.filter(t => !listed.has(t.name));
-        try {
-            for (const t of fresh) {
-                registerOne(t);
-                pending.push({ name: t.name, tool: t });
-            }
-        } finally {
-            pending.sort(byToolName);
-            definitions = serializeToolDefinitions(pending.map(entry => entry.tool));
-        }
-        // Only after every tool registered: a failure part way leaves the flag false, so the next
-        // tool call's re-check adds the remaining tools.
-        audithelmRegistered = true;
-        logErr("AuditHelm is now configured — registered " + fresh.length + " audithelm_* tools");
-    }
-    const withAudithelmRecheck = handler => async (args, extra) => {
-        try {
-            return await handler(args, extra);
-        } finally {
-            try { refreshAudithelm(); } catch (err) { logErr("AuditHelm tool registration failed: " + stackOf(err)); }
-        }
-    };
     function registerOne(t) {
         server.registerTool(
             t.name,
             { description: t.description, inputSchema: t.inputShape, annotations: t.annotations, title: t.title },
-            withAudithelmRecheck(async (args, extra) => {
+            async (args, extra) => {
                 const started = process.hrtime.bigint();
                 const cacheBefore = lintCache.readStats(workspaceDir);
                 // Belt-and-suspenders: the MCP SDK already wraps handlers, but we catch here too so
@@ -181,7 +145,7 @@ function createServer(getCtx, workspaceDir, { env = process.env, audithelmOption
                     });
                     return { isError: true, content };
                 }
-            })
+            }
         );
     }
     for (const entry of pending) registerOne(entry.tool);

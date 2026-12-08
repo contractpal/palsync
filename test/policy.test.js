@@ -82,11 +82,11 @@ const surfaceOnly = { surface: true, behavior: false };
 const ran = (plan, id) => plan.steps.find(s => s.id === id).run;
 
 test("fast keeps the static safeguards and skips every expensive check", () => {
-    const plan = policy.plan(Object.assign({ verification: "fast", risk: "high", hasBaseline: true, publicWeb: true },
+    const plan = policy.plan(Object.assign({ verification: "fast", risk: "high", hasBaseline: true },
         { surface: true, behavior: true }));
     assert.equal(ran(plan, "static"), true, "static validation is never skipped");
     assert.equal(ran(plan, "push"), true, "the push gate is never skipped");
-    for (const id of ["compile", "render", "render-mobile", "behavior", "regression", "seo"]) {
+    for (const id of ["compile", "render", "render-mobile", "behavior", "regression"]) {
         assert.equal(ran(plan, id), false, id + " must not run in Fast mode");
     }
 });
@@ -117,29 +117,12 @@ test("standard escalates with the blast radius", () => {
 });
 
 test("thorough keeps broad verification without duplicating the exercise compile", () => {
-    const plan = policy.plan(Object.assign({ verification: "thorough", risk: "low", hasBaseline: true, publicWeb: true },
+    const plan = policy.plan(Object.assign({ verification: "thorough", risk: "low", hasBaseline: true },
         { surface: true, behavior: true }));
     assert.equal(ran(plan, "compile"), false, "the behavior exercise includes compile proof");
-    for (const id of ["render", "render-mobile", "behavior", "regression", "seo"]) {
+    for (const id of ["render", "render-mobile", "behavior", "regression"]) {
         assert.equal(ran(plan, id), true, id + " must run in Thorough mode");
     }
-});
-
-test("an SEO audit is a Thorough-only automatic step", () => {
-    const publicVisual = { surface: true, behavior: false, publicWeb: true, risk: "low" };
-    assert.equal(ran(policy.plan(Object.assign({ verification: "fast" }, publicVisual)), "seo"), false,
-        "Fast never audits SEO");
-    const standard = policy.plan(Object.assign({ verification: "standard" }, publicVisual));
-    assert.equal(ran(standard, "seo"), false,
-        "a padding/layout change on a public page is not an SEO change");
-    assert.match(standard.steps.find(s => s.id === "seo").why, /ask for it by name/);
-    // Blast radius does not make a presentation edit SEO-relevant either.
-    assert.equal(ran(policy.plan({ verification: "standard", risk: "high", surface: true, behavior: true, publicWeb: true }), "seo"),
-        false);
-    assert.equal(ran(policy.plan(Object.assign({ verification: "thorough" }, publicVisual)), "seo"), true,
-        "Thorough still audits an applicable public page");
-    assert.equal(ran(policy.plan({ verification: "thorough", surface: true, publicWeb: false }), "seo"), false,
-        "a non-public pal is never audited");
 });
 
 test("the rendered plan explains the review setting without jargon", () => {

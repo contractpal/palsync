@@ -83,10 +83,10 @@ env:     PALSYNC_WORKSPACE=/home/you/pals/isr
 ```
 
 It exposes: `pal_status`, `pal_validate`, `pal_testing`, `pal_test`, `pal_tunnel_test`, `pal_debug`,
-`pal_preview`, `pal_fetch`, `pal_screenshot`, `pal_exercise`, `pal_seo_audit`, `pal_context`,
+`pal_preview`, `pal_fetch`, `pal_screenshot`, `pal_exercise`, `pal_context`,
 `pal_goal_lint`, `pal_regression`, `pal_sync_datasets`, `pal_data_set`, `pal_data_delete`,
 `pal_datalist_set`, `pal_datalist_delete`, `pal_pull`, `pal_merge`, `pal_push`, `pal_lock`,
-`pal_unlock` (24 tools — a modest context cost; keep other heavy MCP servers off the same session if
+`pal_unlock` (23 tools — a modest context cost; keep other heavy MCP servers off the same session if
 context is tight).
 
 **OpenCode** — palsync registers itself when you run `palsync setup --agent opencode`, or add it
@@ -197,7 +197,6 @@ palsync push     --dir ~/pals/isr            # validates first; refuses on new e
 palsync test     --dir ~/pals/isr
 palsync preview  --dir ~/pals/isr            # web HTML to stdout; console opens only in a TTY, or with --open
 palsync fetch about.html --expect "About us" --dir ~/pals/isr   # verify a page WITHOUT dumping HTML
-palsync seo-audit --dir ~/pals/isr
 palsync sync-datasets --dir ~/pals/isr
 palsync regression --dir ~/pals/isr          # brownfield: check against baseline/baseline.json
 palsync goal-lint --dir ~/pals/isr           # offline lint of GOAL.md checks and exercise scripts

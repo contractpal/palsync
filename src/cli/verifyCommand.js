@@ -15,13 +15,6 @@ function readManifest(dir) {
     catch (e) { return null; }
 }
 
-function isPublicWeb(manifest, paths) {
-    const entries = manifest && manifest.pages && manifest.pages.entry;
-    if (!Array.isArray(entries)) return false;
-    const names = new Set(paths.filter(p => p.startsWith("pages/")).map(p => p.slice("pages/".length)));
-    return entries.some(entry => entry && names.has(entry.string) && entry.Page && entry.Page.palType === "palTypeWeb");
-}
-
 // Highest dependent count across the touched markup files. Unknown (null) when nothing touched is
 // markup — the caller must not read "0 dependents" out of "we did not look".
 function markupDependents(dir, record, paths) {
@@ -61,14 +54,12 @@ async function describe(dir) {
         datasetChange: paths.some(p => p.startsWith("datasets/")),
         manifestChange: !!diff.manifestOnly
     });
-    const publicWeb = isPublicWeb(manifest, paths);
     const plan = policy.plan({
         verification: current.verification,
         risk: change.level,
         surface: change.surface,
         behavior: change.behavior,
-        hasBaseline: fs.existsSync(path.join(dir, "baseline", "baseline.json")),
-        publicWeb
+        hasBaseline: fs.existsSync(path.join(dir, "baseline", "baseline.json"))
     });
 
     return [

@@ -47,9 +47,6 @@ const USAGE = [
     "                                                               Open the rendered pal in a real browser window (human review)",
     "  palsync screenshot [<page>] [--viewport desktop|mobile] [--full-page] [--workflow console|web|transaction] [--workflow-name <name>] [--action <name>] [--param k=v ...] [--expect <string> ...] [--keep-lock] [--dir <ws>]",
     "                                                               Render a pal to a PNG (WEB page via [<page>]; console/transaction action state via --action+--param; --expect proves the screen)",
-    "  palsync seo-audit [--keep-lock] [--no-lighthouse] [--json] [--dir <ws>]  On-page SEO audit of a WEB pal's rendered page (+ advisory Lighthouse)",
-    "  palsync seo lint|schema|drift|agentic [--json] [--dir <ws>]   Offline SEO checks on local source (palsync seo --help)",
-    "  palsync audithelm <subcommand> [--json]                       AuditHelm API bridge (palsync audithelm --help)",
     "  palsync exercise --steps '<json>' | --steps-file <path> [--workflow console|web|transaction] [--viewport desktop|mobile] [--keep-lock] [--dir <ws>]",
     "                                                               Exercise workflow actions end-to-end; assert expect/absent strings in the rendered result",
     "  palsync icon [<image>] [--label \"<text>\"] [--dir <ws>]  Fit any svg/png/jpg to the 48x48 console icon and register it (consoleSettings; offline)",
@@ -95,12 +92,11 @@ const USAGE = [
 ].join("\n");
 
 function parseFlags(argv) {
-    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined, json: false, lighthouse: true };
+    const flags = { force: false, keepLock: false, dir: undefined, help: false, workflow: undefined, workflowName: undefined, action: undefined, params: undefined, initial: undefined, browser: false, preview: false, open: undefined, skipValidation: false, datasets: undefined, recreate: false, viewport: undefined, fullPage: false, expect: undefined, selector: undefined, maxChars: undefined, revision: undefined, approval: undefined, json: false };
     for (let i = 0; i < argv.length; i++) {
         const a = argv[i];
         if (a === "--force" || a === "-f") flags.force = true;
         else if (a === "--keep-lock") flags.keepLock = true;
-        else if (a === "--no-lighthouse") flags.lighthouse = false;
         else if (a === "--preview") flags.preview = true;
         else if (a === "--no-preview") flags.preview = false;
         else if (a === "--open") flags.open = true;
@@ -337,7 +333,7 @@ async function run(cmd, argv, opts) {
 
     const ctx = await buildCliContext(dir);
     // --json keeps stdout machine-readable: no banner, only the JSON object.
-    if (!((cmd === "status" || cmd === "seo-audit") && flags.json)) console.log("palsync " + cmd + " — " + ctx.record.palName + " @ " + ctx.record.cloudUrl + "\n");
+    if (!(cmd === "status" && flags.json)) console.log("palsync " + cmd + " — " + ctx.record.palName + " @ " + ctx.record.cloudUrl + "\n");
 
     if (cmd === "status") {
         const res = await toolByName("pal_status").run(ctx, {});
@@ -493,18 +489,6 @@ async function run(cmd, argv, opts) {
         if (capture) return res.captured ? 0 : 1;
         // A missing/unreadable baseline is no comparison verdict, so it must not exit successfully.
         return res.ran && !res.stale && res.pass === true ? 0 : 1;
-    }
-
-    if (cmd === "seo-audit") {
-        // Lighthouse is advisory: its warnings never change this exit code.
-        const res = await toolByName("pal_seo_audit").run(ctx, { lighthouse: flags.lighthouse });
-        if (flags.json) {
-            // --json: one JSON object on stdout (the tool result without the text message).
-            const { message, ...fields } = res;
-            console.log(JSON.stringify(fields, null, 2));
-        } else console.log(res.message);
-        if (!flags.keepLock && ctx.session.lockInfo) await releaseLock(ctx);
-        return res.audited && res.errors === 0 ? 0 : 1;
     }
 
     if (cmd === "test") {

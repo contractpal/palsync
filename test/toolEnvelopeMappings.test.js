@@ -4,27 +4,11 @@ const { test } = require("node:test");
 const assert = require("node:assert");
 const { buildEnvelope } = require("../src/mcp/envelope");
 const {
-    seoEnvelopeResults, pushVisibilityFindings, testEnvelopeFindings, datasetSaveFindings,
-    testEnvelopeProjection, seoEnvelopeProjection, pushEnvelopeProjection, testActionFields,
+    pushVisibilityFindings, testEnvelopeFindings, datasetSaveFindings,
+    testEnvelopeProjection, pushEnvelopeProjection, testActionFields,
     failureLineSummary, addExpectContext, expectBodyBlock, debugHasDiagnosticLines, debugFailed, cappedFailureDebug,
     screenshotEnvelopeProjection, testPreviewStatus, serverFindings
 } = require("../src/mcp/tools");
-
-test("sitewide SEO envelope keeps page, fetch, crawler, and passing details", () => {
-    const result = seoEnvelopeResults({
-        pages: [
-            { page: "index.html", findings: [{ severity: "warn", rule: "title", message: "Short title" }], passed: [{ rule: "h1", message: "H1 present" }] },
-            { page: "missing.html", fetchFailed: true, status: 404, findings: [] }
-        ],
-        crawlerFiles: {
-            robots: { label: "robots.txt", findings: [{ severity: "error", rule: "robots", message: "Missing sitemap" }] }
-        }
-    });
-    assert.deepStrictEqual(result.findings.map(item => [item.rule, item.file]), [
-        ["title", "index.html"], ["pageFetch", "missing.html"], ["robots", "robots.txt"]
-    ]);
-    assert.deepStrictEqual(result.passing, [{ rule: "h1", message: "H1 present", file: "index.html" }]);
-});
 
 test("dataset save refusals keep drift and lock remediation in findings", () => {
     const drift = datasetSaveFindings({ saveResult: { refused: "drift" } });
@@ -77,7 +61,6 @@ test("tool projections keep diagnostics once and preserve actionable fields", ()
     const common = { ok: false, filesChecked: 2, findings: [finding], debug: "gate detail" };
     for (const projection of [
         testEnvelopeProjection(common),
-        seoEnvelopeProjection(Object.assign({ passing: [] }, common)),
         pushEnvelopeProjection(Object.assign({ cacheHits: 1, cacheMisses: 0 }, common))
     ]) {
         const response = { ran: true, envelope: buildEnvelope(projection) };

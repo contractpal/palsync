@@ -127,12 +127,11 @@ const STEP_TITLES = {
     render: "render check",
     "render-mobile": "mobile render check",
     behavior: "behavior check",
-    regression: "regression check",
-    seo: "SEO audit"
+    regression: "regression check"
 };
 
 function plan({ verification = DEFAULTS.verification, risk = "low", surface = false, behavior = false,
-    hasBaseline = false, publicWeb = false } = {}) {
+    hasBaseline = false } = {}) {
     const steps = [];
     const add = (id, run, why) => steps.push({ id, title: STEP_TITLES[id], run, why });
     const fast = verification === "fast";
@@ -171,16 +170,6 @@ function plan({ verification = DEFAULTS.verification, risk = "low", surface = fa
         !hasBaseline ? "No regression baseline exists for this pal, so regression does not apply."
             : regressionRun ? "Checking related pages because this change reaches beyond the file you edited."
                 : "Regression skipped because this change only affects what you edited.");
-
-    // A visible change is not an SEO change: padding, colour, and layout edits do not affect what
-    // a crawler reads, and PalSync has no cheap deterministic way to tell an SEO-relevant markup
-    // edit from a cosmetic one. Automatic auditing therefore belongs to Thorough only; anyone who
-    // needs it sooner asks for `pal_seo_audit` by name.
-    const seoRun = publicWeb && thorough;
-    add("seo", seoRun,
-        publicWeb ? (seoRun ? "Auditing the public page's SEO, because Thorough covers it."
-            : "SEO audit is a Thorough-mode check; ask for it by name if this change affects search.")
-            : "Not a public web page, so no SEO audit.");
 
     return { verification, risk, steps };
 }

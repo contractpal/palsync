@@ -4,7 +4,6 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { formatValidation } = require("../src/core/validate");
-const { formatSeoAudit } = require("../src/core/seoAudit");
 const { TOOLS, safeTestResult, formatPushValidationRefusal } = require("../src/mcp/tools");
 const { tmpWorkspace, parseEnvelope } = require("./helpers");
 
@@ -93,16 +92,4 @@ test("pal_push refusal groups 20+ duplicates with at least 50% reduction and no 
     assert.ok(Buffer.byteLength(output) <= Buffer.byteLength(legacy) / 2);
     assert.match(output, /voidNotClosed/);
     for (const finding of findings) assert.ok(output.includes(finding.file + ":" + finding.line));
-});
-
-test("SEO audit groups 20+ duplicates with at least 50% reduction and preserves rule and remediation", () => {
-    const message = "Add one canonical link to the page head. Fix: emit a stable absolute canonical URL.";
-    const findings = Array.from({ length: 25 }, () => ({ severity: "error", rule: "canonicalMissing", message }));
-    const result = { findings, passed: [], errors: findings.length, warnings: 0, url: "https://example.test/" };
-    const legacy = findings.map(f => "ERROR " + f.rule + " — " + f.message).join("\n\n");
-    const output = formatSeoAudit(result);
-    assert.ok(Buffer.byteLength(output) <= Buffer.byteLength(legacy) / 2);
-    assert.match(output, /canonicalMissing/);
-    assert.ok(output.includes(message));
-    assert.match(output, /24 duplicate finding\(s\) grouped/);
 });
