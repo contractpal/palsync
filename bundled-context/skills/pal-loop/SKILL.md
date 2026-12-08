@@ -34,9 +34,9 @@ PalBuilder syntax from generic web knowledge.
 - **Verifier:** a **new** subagent with no conversation history, given only GOAL.md and this
   instruction: "run `pal_exercise {"check":"<id>"}` for every scripted check, judge each
   review-only check from `pal_screenshot` captures (one affected viewport; desktop and mobile
-  at Thorough, or when a check sentence names both views) against
-  `palbuilder-frontend/references/ui-quality.md`, run `pal_test` for each workflow, do not edit
-  files, return PASS/FAIL per check with the tool output for each FAIL."
+  at Thorough, or when a check sentence names both views) against the `palbuilder-frontend`
+  UI bar, run `pal_test` for each workflow, do not edit files, return PASS/FAIL per check with
+  the tool output for each FAIL."
 
 No subagents available → you do both roles, and still verify against GOAL.md, not memory.
 
@@ -58,9 +58,9 @@ start → plan → build (builder) → push → verify (verifier) → fix (same 
 ### 2. Plan
 
 Read GOAL.md and the workspace. Decide the data, workflows, pages, and fragments, and the
-order to build them in. Load the owning skills just in time: `palbuilder-frontend` (with
-`references/ui-quality.md`), `palbuilder-workflow`, `palbuilder-data`, and any other surface
-skill. Before creating the first page, fragment, script, style, workflow, or dataset, read
+order to build them in. Load the owning skills just in time: `palbuilder-frontend` (with its
+UI bar), `palbuilder-workflow`, `palbuilder-data`, and any other surface skill.
+Before creating the first page, fragment, script, style, workflow, or dataset, read
 `../palbuilder-core/references/pal-json.md`: every created Pal object uses its typed manifest wrapper
 (`{ "string", "<Type>": {...} }`); never guess or flatten it. Dataset field
 types: `../pal-spec/references/palbuilder-types.md`. New pal: start

@@ -26,8 +26,8 @@ never pal-loop's self-report.
   files only for criteria listed under `NO EVIDENCE` or for a specific failed/ambiguous proof.
 - `GOAL.md` (must be `status: approved`) — the contract: outcome, acceptance checks, fixed
   contracts, constraints, non-goals, and the builder's `## Notes` and `## Blockers`.
-- `../palbuilder-frontend/references/ui-quality.md` —
-  UX/hierarchy/state/target/responsive bar for visually significant screens.
+- `../palbuilder-frontend/SKILL.md` UI bar and `../shared/references/anti-slop.md` —
+  UX/hierarchy/state/target/responsive bar and anti-slop fingerprints for visually significant screens.
 - Built artifacts: `pal_fetch` each web page (server-rendered HTML); workflow/fragment files
   on disk.
 
@@ -85,7 +85,7 @@ proof artifact for rendered output or data effects.
   this beyond the listed spans; no fix tasks.
 
 - Copy on-brand per the GOAL.md constraints and copy, not just present?
-- Layout meets `ui-quality.md`: hierarchy, primary action, grouping, states.
+- Layout meets the `palbuilder-frontend` UI bar: hierarchy, primary action, grouping, states.
 - Colors and fonts in `styles/styles.css` are coherent and match any brand constraints the goal
   records.
 - A console pal with no recorded explicit font decision uses the system font stack and has no
@@ -111,13 +111,14 @@ Try `pal_screenshot` (or the `palsync screenshot` CLI on non-MCP harnesses) per 
   transitions (such as Check out and Check in) render together for one row, fail action/state
   clarity and require conditional rendering plus exercises of both states.
 - **`captured:true`:** first check `renderError` — non-null = hard FAIL (compiled but threw at
-  render). Null → judge each screen against `ui-quality.md` and a short UX rubric: visual
-  hierarchy, primary journey, Gestalt grouping, Fitts target sizing/proximity, progressive
+  render). Null → judge each screen against the `palbuilder-frontend` UI bar and a short UX
+  rubric: visual hierarchy, primary journey, Gestalt grouping, Fitts target sizing/proximity, progressive
   disclosure, spacing rhythm, legibility, color meaning/contrast, consistency, responsive behavior
   if testable, plus anti-slop fingerprints:
   gradient-blob hero, pill-everything uniform radius, and serif-on-cream-with-sage. Read
   `../shared/references/anti-slop.md` for the full list. Report each issue with screenshot + fix.
-  Check the render against `../palbuilder-frontend/references/ui-quality.md`; every finding cites visible evidence.
+  Check the render against the `palbuilder-frontend` UI bar and
+  `../shared/references/anti-slop.md`; every finding cites visible evidence.
 - **`captured:false` / no screenshot tool / no vision:** do NOT guess from HTML — emit a
   `needs-human` eyeball gate naming each screen and what to confirm.
   (Full rule: `references/console-render-verification.md`.)
@@ -179,7 +180,8 @@ gate, and other harnesses invoke the same CLI gate manually.
 ## Rules
 - **Never edit code or GOAL.md.** Findings go back to the builder; a *goal* problem
   (missing/contradictory requirement) is a question for the user, not a self-edit.
-- Judge only against the goal and `ui-quality.md`. "I'd have done it differently" is not a
+- Judge only against the goal, the `palbuilder-frontend` UI bar, and
+  `../shared/references/anti-slop.md`. "I'd have done it differently" is not a
   finding; "fails check A4" is. (Code-health notes are advisory and are not findings. They
   never become fix tasks and never affect the verdict.)
 - **Evidence classes — PASS requires the matching evidence, or it's fabrication:**

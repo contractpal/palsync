@@ -268,8 +268,8 @@ Every skill is injected on every setup — they cost no context until the agent 
 `palbuilder-data`, `palbuilder-realtime`, `palbuilder-email` — markup, workflow
 JS, data access, background jobs, WebSockets, and email.
 
-**UI quality:** `palbuilder-frontend` carries a short CSS-reuse rule and an on-demand
-`references/ui-quality.md` bar (hierarchy, states, contrast, 390px mobile) for visible UI work.
+**UI quality:** `palbuilder-frontend` carries a short CSS-reuse rule and a UI bar (hierarchy,
+states, contrast, 390px mobile) for visible UI work.
 
 **Goal-to-ship (autonomous builds):**
 

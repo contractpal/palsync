@@ -13,7 +13,7 @@ For console pals establish the `run()` skeleton from the copied template.
 ## GOAL.md build mapping
 
 - Copy: the words in `## Fixed contracts` and the check sentences ship verbatim; write the rest.
-- Layout and styling: per `palbuilder-frontend/references/ui-quality.md` and the taste under
+- Layout and styling: per the `palbuilder-frontend` UI bar and the taste under
   `## Constraints` (invent no brand colors or fonts the user did not give).
 - Datasets: create the ones the goal needs; a dataset the goal says the pal only consumes is
   read-only — never create or alter it.
