@@ -87,5 +87,3 @@ gui/build-info.json
 /dev-notes/
 /dev-notes/
 
-# loopsync run state (receipts, logs, worktrees)
-.loopsync/
