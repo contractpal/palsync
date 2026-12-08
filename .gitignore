@@ -43,6 +43,7 @@ SPEC_*
 /docs/
 /bench/
 /dev-notes/
+ETHOS.md
 gui/BACKLOG.md
 INVARIANTS.md
 # eval harness: only eval/specs/ and eval/impact/ ship (package.json "files")
