@@ -33,9 +33,8 @@ PalBuilder syntax from generic web knowledge.
   contracts, and "push, then report files changed and pushes; do not claim behavior".
 - **Verifier:** a **new** subagent with no conversation history, given only GOAL.md and this
   instruction: "run `pal_exercise {"check":"<id>"}` for every scripted check, judge each
-  review-only check from `pal_screenshot` captures (one affected viewport; desktop and mobile
-  at Thorough, or when a check sentence names both views) against the `palbuilder-frontend`
-  UI bar, run `pal_test` for each workflow, do not edit files, return PASS/FAIL per check with
+  review-only check from `pal_screenshot` captures (desktop; mobile too at Thorough, for a layout
+  change, or when a check names mobile) with the `palbuilder-frontend` UI bar loop, run `pal_test` for each workflow, do not edit files, return PASS/FAIL per check with
   the tool output for each FAIL."
 
 No subagents available → you do both roles, and still verify against GOAL.md, not memory.

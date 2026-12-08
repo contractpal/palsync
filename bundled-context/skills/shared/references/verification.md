@@ -40,7 +40,7 @@ resulting plan for the current local diff, and `pal_impact` answers dependency q
 
 | Risk | What it looks like | What Standard does |
 | --- | --- | --- |
-| **Low** | CSS, colors, type, static copy, simple markup, an isolated leaf component, no known dependents | push, then **one** targeted render/screenshot if seeing it materially helps. Nothing else. |
+| **Low** | CSS, colors, type, static copy, simple markup, an isolated leaf component, no known dependents | push, then the `palbuilder-frontend` UI bar loop for any visible change (`pal_screenshot` of the changed view). Nothing else. |
 | **Medium** | one interaction, one form, one action handler, page-specific dynamic behavior, a file with 1–2 dependents | push, then prove **the behavior that changed** (`pal_exercise`, or `pal_fetch`/`pal_screenshot` with `expect`). `pal_exercise` starts with a fresh server compile, so do not call `pal_test` first. |
 | **High** | shared fragment/workflow with 3+ consumers, auth, transactions, destructive actions, dataset schema, tunnels/webservices, 8+ files at once | `pal_impact` first, then targeted tests plus the affected regression coverage (`pal_regression` when `baseline/baseline.json` exists; with no baseline, `pal_test` each workflow kind the pal registers — that is the only sweep covering what you did not touch). |
 

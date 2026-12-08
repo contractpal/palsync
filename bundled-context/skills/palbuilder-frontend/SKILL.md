@@ -154,16 +154,27 @@ then compare the render against that choice. Skip for small edits to an establis
 
 ## UI bar
 
-The rubric for visible UI work and for review-only "looks professional" checks, with
-`../shared/references/anti-slop.md`:
+Every visible change ends with a look at the real pal, not the markup. The loop:
 
-- Mobile: 390px wide, no horizontal scroll, 16px gutter; flex/grid, never fixed widths.
-- WCAG AA contrast: 4.5:1 for text, 3:1 for large text and UI.
-- Every state designed: empty, loading, error, success, focus, disabled.
-- One primary action per view; one `h1`.
-- Touch targets at least 44px tall on mobile.
-- Forms: a visible label above each field; an error states the fix and keeps what the user typed;
-  every action shows a result (saved message, inline error, or changed row).
+1. Push, then `pal_screenshot` each changed page or view (desktop). Add the 390px mobile capture
+   when the change touches layout, or a check names mobile.
+2. Read the tool result first: `renderError`, the design audit errors, `overflow`, `H1s`, and
+   whether the stylesheet loaded. Fix each one before you judge the image.
+3. Look at the image area by area (header, main content, forms, actions, empty space). Name each
+   defect you see; "looks good" is not a verdict. Defects to look for:
+   - overlap, clipped or cut-off text, horizontal scroll, content outside the 16px mobile gutter;
+   - uneven spacing or alignment, a cramped or collapsed section, a large empty gap;
+   - raw `${...}`, template text, placeholder or lorem text, a broken image or icon;
+   - text hard to read (WCAG AA: 4.5:1 text, 3:1 large text and UI), tap targets under 44px on mobile;
+   - no clear primary action, more than one `h1`, a blank empty or error state;
+   - a look that does not match the rest of the pal (fonts, colors, buttons, cards), or generic
+     decoration the pal does not use (gradient blobs, pill-shaped everything).
+4. Fix, push, and capture again until you find no defect. Report the screenshot path and the
+   areas you checked.
+
+A screenshot shows one state. When the change adds an empty, error, or success state, or a form,
+capture that state too: forms need a visible label above each field, an error that states the
+fix and keeps what the user typed, and a visible result for each action.
 
 ## Browser JavaScript boundary
 
