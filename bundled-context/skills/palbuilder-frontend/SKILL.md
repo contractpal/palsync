@@ -137,8 +137,8 @@ prefer external `scripts/*.js` or safe string construction, and read `platform-f
   inline page JavaScript; it contains production gotchas.
 - Read **`references/cpresource.md`** when using platform UI resources (modals, toast/alerts,
   loading, validation, paging, or CR datalist).
-- Read **`references/browser-js.md`** only when browser-JS module architecture, initialization,
-  workflow-emitted browser code, or post-AJAX widget initialization is relevant.
+- Load the **`palbuilder-browser-js`** skill before writing or changing browser scripts: module
+  structure, main entry, initialization, workflow-emitted browser code, post-AJAX widget setup.
 
 ## CSS rule
 
@@ -183,8 +183,8 @@ restricted environment. Use a page-level entry: load once from the page; browser
 belong in a fragment. AJAX fragment insertion does not fire a new `DOMContentLoaded`, so initialization must already be available
 or be invoked through a verified integration pattern. Browser JS must not become an invented
 replacement for PalBuilder server actions: use documented `c:a action=...` or another documented
-platform action tag for server behavior. Consult `browser-js.md` only for the relevant,
-verified browser integration pattern.
+platform action tag for server behavior. Follow `palbuilder-browser-js` for module structure
+and the verified browser integration patterns.
 
 ## Practical conventions
 

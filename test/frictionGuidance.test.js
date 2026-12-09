@@ -187,3 +187,27 @@ test("ServiceRequest guidance preserves the verified secure submit contract", ()
     mustMatch(http, /maximum upload allowance[\s\S]{0,160}getResponseLength\(\)/,
         "HTTP reference must explain bounded readBody behavior and its companion check");
 });
+
+test("browser JS skill enforces readable ES modules and stays out of workflow JS", () => {
+    const skill = read("bundled-context/skills/palbuilder-browser-js/SKILL.md");
+    const contract = read("bundled-context/CLAUDE.md");
+    const frontend = read("bundled-context/skills/palbuilder-frontend/SKILL.md");
+    const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/)[1];
+
+    mustMatch(frontmatter, /^name: palbuilder-browser-js$/m, "skill name must match its directory");
+    mustMatch(frontmatter, /description:.*scripts\/\*\.js.*Not for workflow JS/,
+        "description must scope the skill to browser scripts and exclude workflow JS");
+    mustMatch(contract, /Browser scripts[^\n]*→ `palbuilder-browser-js`/, "routing must name the skill");
+    mustMatch(frontend, /`palbuilder-browser-js`/, "frontend skill must point to browser JS skill");
+    mustMatch(skill, /es3-cheatsheet\.md/, "must point workflow JS to the restricted-engine reference");
+    mustMatch(skill, /type="module"/, "must require ES module script tags");
+    mustMatch(skill, /No IIFEs/, "must forbid IIFEs");
+    mustMatch(skill, /^export const \w+ = \{[^}]+\};$/m, "must show an explicit export object");
+    mustMatch(skill, /never a fragment/, "must keep scripts out of fragments");
+
+    // The readiness event is case-sensitive: the dispatcher and the workflow listener must agree.
+    const dispatched = skill.match(/new CustomEvent\("(\w+)"\)/)[1];
+    const listened = skill.match(/addEventListener\('(\w+)'/)[1];
+    assert.strictEqual(listened, dispatched, "runJS listener must use the dispatched event name");
+    assert.strictEqual(dispatched, "appReady");
+});

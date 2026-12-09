@@ -20,6 +20,7 @@ Load every skill the task touches.
 - `pal-spec` (written GOAL.md) is optional: use it only when the user asks for a spec or plan, for a new pal from scratch, for work that will span sessions, or when several business decisions are still open.
 - Approved `GOAL.md` to build → `pal-loop`; independent review of a GOAL.md build → `pal-review`.
 - Markup/browser UI → `palbuilder-frontend` (its CSS rule and UI bar); workflow code → `palbuilder-workflow`; data/datasets → `palbuilder-data`.
+- Browser scripts (`scripts/*.js`, page `<script type="module">`) → `palbuilder-browser-js` with `palbuilder-frontend`.
 - Mockup or design image to build/match → `ui-replicate` with `palbuilder-frontend`.
 - Anything mentioning the "store" (store settings, publishing, store icon/logo/details) → `palbuilder-store`.
 - "Test console/web/transaction" → `shared/references/test-requests.md`.

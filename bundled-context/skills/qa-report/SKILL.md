@@ -55,7 +55,7 @@ nothing to say, write "none" and explain why.
    - PalSync version/commit used, when available.
    - GOAL.md acceptance checks passed / failed / unverified.
    - Skill names actually loaded and extra references actually loaded, especially JIT references
-     such as `pal-json.md`, `browser-js.md`, and verification references.
+     such as `pal-json.md`, `cpresource.md`, and verification references.
    - Tool friction: failed, duplicate/redundant, retried, or uninformative tool calls.
    - Validation/rework: count and cause of significant validation, push, or test failures that
      required code changes; do not count an intentional diagnostic check as a failure.
