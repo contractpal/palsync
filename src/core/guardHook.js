@@ -16,8 +16,9 @@
 // Deliberately narrow. It matches the file-write tools by exact resolved path -- a mechanically
 // verifiable path match, never a judgment call about intent. It does NOT parse shell commands, so a
 // `sed -i` or a redirect through Bash still gets through; blocking those would mean guessing which
-// shell invocations write, and a wrong blocking rule is worse than a missing one. The residual gap is
-// documented rather than papered over with a regex.
+// shell invocations write, and a wrong blocking rule is worse than a missing one. That gap is closed
+// structurally instead: the push gate (push.js gateLint) also lints any file whose bytes differ from
+// its .palsync/baseline/ copy, so forged record hashes no longer empty the checked set.
 const path = require("path");
 
 const RECORD_FILE = ".palsync.json";

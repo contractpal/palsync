@@ -15,6 +15,8 @@ const { validateWorkspace, lintContent, workspaceDeclaredGlobals, globalsDeps } 
 const { cachedLint } = require("./lintCache");
 const { WORKSPACE_GATE_RULES, WORKSPACE_WARNING_RULES } = require("./validate/registry");
 const { diffWorkspace } = require("./localDrift");
+const crypto = require("crypto");
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const { prunePhantomFolderRegistrations } = require("./palFolders");
 const baseline = require("./baseline");
 const lock = require("./lock");
@@ -136,6 +138,21 @@ function gateLint(record, workspaceDir) {
     // localDrift reports manifest edits separately because pull treats them specially. The push
     // gate still needs pal.json in its per-file baseline diff (e.g. unknownPalJsonKey).
     if (d.manifestChanged) changed.push("pal.json");
+    // The record's hashes alone are not proof a file is unchanged: a Bash edit of .palsync.json
+    // (guardHook blocks only Edit/Write) or a skipValidation push (record refreshed, baseline kept)
+    // makes them match edited files, so the diff above sees nothing. Also lint any lintable file
+    // whose bytes differ from its baseline copy. Safe: the loop below blocks only errors that are
+    // new against that baseline, so an extra path here can never re-block pre-existing errors.
+    if (baseline.exists(workspaceDir)) {
+        const seen = new Set(changed);
+        for (const rel of Object.keys(record.fileHashes)) {
+            if (seen.has(rel) || !baseline.isLintable(rel)) continue;
+            let base;
+            try { base = fs.readFileSync(path.join(workspaceDir, baseline.BASELINE_DIR, ...rel.split("/"))); }
+            catch (e) { continue; }
+            if (sha256(base) !== record.fileHashes[rel]) changed.push(rel);
+        }
+    }
     // Every path this change touches, for callers that classify it (pal_push's "Verify next"
     // line). Deletions are not linted below, but they are part of the change.
     const changedPaths = [...changed, ...d.deleted].sort();
