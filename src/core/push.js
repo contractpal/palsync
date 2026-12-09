@@ -143,6 +143,7 @@ function gateLint(record, workspaceDir) {
     // makes them match edited files, so the diff above sees nothing. Also lint any lintable file
     // whose bytes differ from its baseline copy. Safe: the loop below blocks only errors that are
     // new against that baseline, so an extra path here can never re-block pre-existing errors.
+    let baselineOnly = 0;
     if (baseline.exists(workspaceDir)) {
         const seen = new Set(changed);
         for (const rel of Object.keys(record.fileHashes)) {
@@ -150,13 +151,13 @@ function gateLint(record, workspaceDir) {
             let base;
             try { base = fs.readFileSync(path.join(workspaceDir, baseline.BASELINE_DIR, ...rel.split("/"))); }
             catch (e) { continue; }
-            if (sha256(base) !== record.fileHashes[rel]) changed.push(rel);
+            if (sha256(base) !== record.fileHashes[rel]) { changed.push(rel); baselineOnly++; }
         }
     }
     // Every path this change touches, for callers that classify it (pal_push's "Verify next"
     // line). Deletions are not linted below, but they are part of the change.
     const changedPaths = [...changed, ...d.deleted].sort();
-    const result = (extra) => Object.assign(extra, { changedPaths, manifestOnly: !!d.manifestOnly });
+    const result = (extra) => Object.assign(extra, { changedPaths, manifestOnly: !!d.manifestOnly && !baselineOnly });
     if (!changed.length) {
         const findings = [];
         addWorkspaceGateFindings(workspaceDir, findings);
