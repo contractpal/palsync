@@ -113,6 +113,27 @@ test("gateLint baseline-diffs per-file contract errors in a touched file", () =>
     fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("gateLint still lints an edit when the record hashes were forged to match it", () => {
+    // Finding #13 / harness audit F4: guardHook blocks Edit/Write on .palsync.json but not Bash, and a
+    // skipValidation push refreshes the record without the baseline. Either way the record matches
+    // the edited file. The baseline content, not the record, must decide what is checked.
+    const original = '<c:ignore xmlns:c="contractpal"><c:a href="?action=save">Save</c:a></c:ignore>';
+    const dir = tmpWorkspace({ "fragments/form.html": original });
+    baseline.snapshot(dir, Object.keys(hashWorkspaceFiles(dir).files));
+
+    fs.writeFileSync(path.join(dir, "fragments", "form.html"), original.replace(
+        "</c:ignore>",
+        '<c:a href="?action=delete">Delete</c:a></c:ignore>'
+    ));
+    const forged = { fileHashes: hashWorkspaceFiles(dir).files };
+    const lint = gateLint(forged, dir);
+    assert.ok(lint.filesChecked > 0, "the edited file must be linted");
+    assert.equal(lint.errors, 1, "only the introduced error blocks");
+    assert.match(lint.findings.find(f => f.severity === "error").message, /INTRODUCED 1 new/);
+    assert.ok(lint.changedPaths.includes("fragments/form.html"));
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("gateLint baseline-diffs unknown pal.json keys instead of treating them as workspace contracts", () => {
     const dir = tmpWorkspace({ "pal.json": JSON.stringify({ layuot: {} }) });
     const record = { fileHashes: hashWorkspaceFiles(dir).files };
