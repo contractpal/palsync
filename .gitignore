@@ -35,6 +35,7 @@ temp/
 !/scripts/verify.sh
 !/scripts/hash-impact-baselines.js
 !/scripts/gen-impact-arm-facts.js
+!/scripts/generate-retired-skill-files.js
 !bundled-context/starters/*/scripts/
 !bundled-context/starters/*/scripts/**
 SPEC_*

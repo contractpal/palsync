@@ -11,6 +11,7 @@
 // Re-running setup rewrites the owned rules + prunes retired skills, and removes the managed block that
 // older versions put in CLAUDE.md (and CLAUDE.palsync.md); the user's own CLAUDE.md notes survive.
 // `contextStatus()` compares the doc's stamp to the installed build so `palsync status` can flag a workspace that needs a relaunch to refresh.
+const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 const { writeIfChanged } = require("../core/atomicWrite");
@@ -55,6 +56,12 @@ const RETIRED_SKILLS = [
     "design-system-init",
     "design-build"
 ];
+
+// Every bundle file path palsync shipped and later deleted/renamed, mapped to the sha256 of each
+// version it ever shipped at that path (see scripts/generate-retired-skill-files.js). A workspace
+// copy is deleted only if its path is listed here AND its bytes hash to a listed value AND the
+// path is absent from the current bundle — so a user's edited copy always survives.
+const RETIRED_SKILL_FILES = require("./retiredSkillFiles.json");
 
 // Every skill in the bundle loads every session — the bundle dir IS the inventory, discovered at
 // inject time (see bundledSkills), so a newly-added skill ships automatically with no hand-kept
@@ -598,6 +605,53 @@ async function pruneSkills(workspaceDir, rootDir, keepNames) {
     return removed;
 }
 
+// Remove retired skill FILES (not whole skills: pruneSkills handles those) left behind in a still-live
+// skill dir — e.g. pal-loop/references/verify-ladder.md, deleted from the bundle but lingering in old
+// workspaces teaching an obsolete method. Safety rule (non-negotiable): delete only if the path is in
+// RETIRED_SKILL_FILES, the file is not in the current bundle, and its sha256 is a shipped version.
+// Returns the removed paths, relative to the skills root (e.g. "pal-loop/references/handoff.md").
+async function pruneRetiredSkillFiles(workspaceDir, rootDir, currentPaths) {
+    const skillsRoot = path.join(workspaceDir, rootDir, "skills");
+    const removed = [];
+    const dirs = new Set();
+    for (const rel of Object.keys(RETIRED_SKILL_FILES).sort()) {
+        if (currentPaths && currentPaths.has(rel)) continue; // never delete a file in the current bundle
+        const dest = path.join(skillsRoot, rel);
+        let bytes;
+        try { bytes = await fs.readFile(dest); }
+        catch (e) { if (e.code === "ENOENT") continue; throw e; }
+        const hash = crypto.createHash("sha256").update(bytes).digest("hex");
+        if (!RETIRED_SKILL_FILES[rel].includes(hash)) continue; // user-edited copy: keep
+        await fs.rm(dest, { force: true });
+        removed.push(rel);
+        dirs.add(path.dirname(dest));
+    }
+    // Remove parent dirs emptied by the deletions (and their now-empty ancestors up to the skills
+    // root). rmdir fails on a non-empty dir, so a dir still holding user files is left alone.
+    for (const dir of dirs) {
+        let cur = dir;
+        while (cur !== skillsRoot && cur.startsWith(skillsRoot + path.sep)) {
+            if (!(await rmDirIfEmpty(cur))) break;
+            cur = path.dirname(cur);
+        }
+    }
+    return removed;
+}
+
+// Paths (relative to the skills root) the current bundle ships: every SKILL.md plus its
+// references/* assets, and the shared references/. pruneRetiredSkillFiles never deletes these.
+async function currentBundlePaths(skills) {
+    const paths = new Set();
+    for (const s of skills) {
+        paths.add(s.name + "/SKILL.md");
+        for (const asset of (s.assets || [])) paths.add(s.name + "/" + asset);
+    }
+    for (const asset of await filesUnder(path.join(BUNDLE_DIR, "skills", SHARED_REFERENCES, "references"), "references")) {
+        paths.add(SHARED_REFERENCES + "/" + asset);
+    }
+    return paths;
+}
+
 // Remove a workspace's managed block from a file, preserving any user content outside the markers.
 // Deletes the file outright if nothing but whitespace remains. No-op if the file or block is absent.
 async function stripManaged(filePath) {
@@ -683,6 +737,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
         await copySkillSet(workspaceDir, ".agents", skills);
         await copySharedReferences(workspaceDir, ".agents");
         const prunedAgents = await pruneSkills(workspaceDir, ".agents", keep);
+        const prunedRetiredAgents = await pruneRetiredSkillFiles(workspaceDir, ".agents", await currentBundlePaths(skills));
         const openCodeCommands = agent === "opencode"
             ? await syncOpenCodeCommands(workspaceDir, skills)
             : { written: [], skipped: [], removed: await cleanOpenCodeCommands(workspaceDir) };
@@ -700,6 +755,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
             agentSkills: skillNames.map(name => path.join(".agents/skills", name, "SKILL.md")),
             agentsMd: { path: "AGENTS.md", mode: mergedAgents.mode, userContentPreserved: existingAgents != null },
             prunedSkills: prunedAgents,
+            prunedRetiredFiles: prunedRetiredAgents,
             cleanedClaudeSkills: cleanedClaude,
             hookSettings,
             openCodeCommands,
@@ -715,6 +771,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
     await copySkillSet(workspaceDir, ".claude", skills);
     await copySharedReferences(workspaceDir, ".claude");
     const prunedClaude = await pruneSkills(workspaceDir, ".claude", keep);
+    const prunedRetiredClaude = await pruneRetiredSkillFiles(workspaceDir, ".claude", await currentBundlePaths(skills));
     const docOpts = { policy };
     const rules = await bundledRules();
     await writeClaudeRules(workspaceDir, await buildPalsyncDoc(palName, docOpts), rules);
@@ -728,6 +785,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
         agentSkills: [],
         claudeRules: [CLAUDE_DOC].concat(rules.map(r => ".claude/rules/" + claudeRuleFile(r.name))),
         prunedSkills: prunedClaude,
+        prunedRetiredFiles: prunedRetiredClaude,
         cleanedAgentsSkills: cleanedAgents,
         cleanedOpenCodeCommands,
         hookSettings,
@@ -740,6 +798,6 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
 }
 
 module.exports = { inject, mergeManaged, agentsBlock, CLAUDE_DOC, buildPalsyncDoc, buildPalsyncParts, syncSection, syncDetails, onDemandSyncSections,
-    pruneSkills, stripManaged, cleanClaudeArtifacts, cleanAgentsArtifacts, contextStatus,
+    pruneSkills, pruneRetiredSkillFiles, stripManaged, cleanClaudeArtifacts, cleanAgentsArtifacts, contextStatus,
     syncOpenCodeCommands, cleanOpenCodeCommands, openCodeSkillCommand,
-    BEGIN, END, OPENCODE_COMMAND_MARKER, BUNDLE_DIR, VERSION, bundledSkills, ownedSkillNames };
+    BEGIN, END, OPENCODE_COMMAND_MARKER, BUNDLE_DIR, VERSION, bundledSkills, ownedSkillNames, RETIRED_SKILL_FILES };
