@@ -11,6 +11,7 @@
 // AJAX — a plain fetch can't reproduce that, so the agent CANNOT see it. For those, pal_preview
 // defers to the browser-open (the user sees it); the agent is told plainly it can't.
 const { runTest } = require("./test");
+const { deriveWebBase } = require("./browserTarget");
 const { diffWorkspace } = require("./localDrift");
 
 // Minimal cookie-jar redirect follower (web preview only needs one host). No external deps.
@@ -178,21 +179,8 @@ async function openInstanceSessionFromTest(t) {
         break;
     }
     if (!finalUrl) return { opened: false, reason: "Too many redirects activating the test session." };
-    // base is the DIRECTORY containing finalUrl's landing page, not its first path segment.
-    // Bug (found live, 2026-09-10): finalUrl often lands directly at the domain root
-    // (e.g. https://webpals.cloudpiston.com/index.html, confirmed against the page's own real
-    // <base href>) with no token subdirectory at all - the old code took the first path segment
-    // unconditionally, so it grabbed "index.html" itself and treated it as a directory, building
-    // fetchPath targets like ".../index.html/palbuilder.html". A pal's own workflow switch (e.g.
-    // "case palbuilder.html:") only matches the bare filename, so the mismatched path fell
-    // through to the default case every time - fetchPath silently rendered the wrong page.
-    // Fix: drop only the trailing filename (standard dirname), which is correct whether the
-    // landing page sits at the root (dir "") or inside a real token subdirectory (dir "abc").
-    const u = new URL(finalUrl);
-    const segments = u.pathname.split("/");
-    segments.pop(); // drop the trailing filename (or trailing "" for a directory-style URL)
-    const dir = segments.filter(Boolean).join("/");
-    const base = u.origin + "/" + (dir ? dir + "/" : "");
+    // base is the DIRECTORY containing finalUrl's landing page (see deriveWebBase).
+    const base = deriveWebBase(finalUrl);
     return {
         opened: true, base,
         // Cookie header of the activated test session (pal-growth's Lighthouse --extra-headers needs it).

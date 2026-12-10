@@ -1265,6 +1265,7 @@ async function exerciseByBrowser(t, steps, viewport, deps = {}, start = null, wo
     let events = [];
     const acceptedDialogs = [];
     let finalVisibleText = "";
+    let landedWebBase = null; // set from the landing URL before any WEB route navigation
     let potentialMutationStarted = false;
     // Armed before the initial navigation: the first screen's action may itself be the download.
     const downloads = steps.some(s => s && s.download) ? createDownloadCollector() : null;
@@ -1291,8 +1292,9 @@ async function exerciseByBrowser(t, steps, viewport, deps = {}, start = null, wo
         // WEB reaches its initial screen by route, after the token URL activates the session.
         afterLanding: (isWeb && start && (start.page || start.target))
             ? async (pg) => {
+                landedWebBase = deriveWebBase(pg.url());
                 await (deps.waitForRenderablePage || waitForRenderablePage)(
-                    pg, deriveWebBase(pg.url()) + String(webInitialPath(start)).replace(/^\/+/, ""), EXERCISE_NAV_OPTS);
+                    pg, landedWebBase + String(webInitialPath(start)).replace(/^\/+/, ""), EXERCISE_NAV_OPTS);
             }
             : null,
         // The WEB initial action rides the afterLanding navigation (?action=...), so its failure must
@@ -1322,8 +1324,9 @@ async function exerciseByBrowser(t, steps, viewport, deps = {}, start = null, wo
             if (open.authDiagnostics) failed.authDiagnostics = open.authDiagnostics;
             return pg ? attachEvidence(failed, pg, null, events, evidenceTimeout) : failed;
         }
-        // Web base for step-level page/action navigation.
-        const base = isWeb ? deriveWebBase(pg.url()) : null;
+        // Web base for step-level page/action navigation, from the LANDING URL: after an initial
+        // route navigation pg.url() is that route, whose directory may differ.
+        const base = isWeb ? (landedWebBase || deriveWebBase(pg.url())) : null;
         for (let i = 0; i < steps.length; i++) {
             const step = steps[i];
             const fail = async (why) => {

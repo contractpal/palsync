@@ -1532,7 +1532,7 @@ const TOOLS = [
         name: "pal_screenshot",
         description: "Render the last-pushed pal, detect runtime errors, and return a browser-computed designAudit. Capture desktop and mobile; require zero audit errors and inspect pixels. imageless:true returns only the audit. Missing browser/auth is unavailable, never a pass. console/transaction action+params render that action's state before capture.",
         inputShape: {
-            page: z.string().optional().describe("WEB page path; default is home."),
+            page: z.string().optional().describe("Site-root-relative WEB path, as in pal_fetch; default is home."),
             feature: z.string().optional().describe("Work-history feature label."),
             viewport: z.enum(["desktop", "mobile"]).optional().describe("desktop (default) or mobile."),
             fullPage: z.boolean().optional().describe("Capture the full scroll height."),
@@ -1540,7 +1540,7 @@ const TOOLS = [
             workflow: z.enum(["console", "web", "transaction"]).optional().describe("Explicit workflow type — overrides auto-detection."),
             workflowName: z.string().optional().describe("Registered workflow name (file extension optional); overrides auto-detection."),
             action: z.string().optional().describe("Console/transaction action, c:a form: name or name?key=value."),
-            expect: z.array(z.string()).optional().describe("Visible strings proving the intended screen; without them the capture is state-unverified."),
+            expect: z.array(z.string()).optional().describe("Visible text unique to the intended screen (e.g. its H1); without it the capture is state-unverified."),
             params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("Scalar query parameters appended with the action (reserved keys cp-auth/nxProfileId/cp-workflow/cp-ws-doaction are refused)."),
             initial: exerciseInitialSchema(false).optional().describe("With steps: first screen, as in pal_exercise (replaces page/action/params)."),
             steps: z.array(exerciseStepSchema(false)).min(1).max(30).optional().describe("pal_exercise steps run before capture to reach states behind clicks/AJAX; the last step's expect proves the screen.")

@@ -200,6 +200,15 @@ describe("pal_screenshot WEB browser review", () => {
         assert.deepStrictEqual(h.gotoCalls, ["https://webpals.test/abc/", "https://webpals.test/abc/equipment.pal"]);
     });
 
+    test("a WEB session that lands at the root index.html loads the page from the root", async () => {
+        const pg = fakePage({ url: "https://webpals.test/index.html", text: "Concrete Sealing", headings: ["Concrete Sealing"] });
+        const h = harness({ pages: [pg], tests: [{ ran: true, validated: true, kind: "web", rawToken: "https://webpals.test/t/abc" }],
+                            landOn: "https://webpals.test/index.html" });
+        const res = await runScreenshot({}, "g", { page: "concrete-sealing.html", expect: ["Concrete Sealing"] }, h.deps);
+        assert.strictEqual(res.captured, true);
+        assert.strictEqual(h.gotoCalls[1], "https://webpals.test/concrete-sealing.html");
+    });
+
     test("a WEB page that renders the wrong screen fails targeting", async () => {
         const pg = fakePage({ url: "https://webpals.test/abc/index.html", text: "Home", headings: ["Home"] });
         const h = harness({ pages: [pg], tests: [webTest()], landOn: "https://webpals.test/abc/index.html" });

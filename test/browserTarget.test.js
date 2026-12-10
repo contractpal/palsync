@@ -179,9 +179,14 @@ describe("buildTargetUrl / resolveTargetUrl", () => {
     });
 });
 
-test("deriveWebBase is origin plus the first path segment", () => {
+test("deriveWebBase is the directory of the landing page", () => {
     assert.strictEqual(deriveWebBase("https://webpals.example/abc123/index.html?x=1"), "https://webpals.example/abc123/");
     assert.strictEqual(deriveWebBase("https://webpals.example/"), "https://webpals.example/");
+    // Live 2026-12-10: the test session landed at the root index.html; the first-segment rule
+    // built ".../index.html/page.html" and the server rendered the home page.
+    assert.strictEqual(deriveWebBase("https://webpals.example/index.html?t=x"), "https://webpals.example/");
+    // No trailing slash: the last segment is a filename, the same as pal_fetch resolves it.
+    assert.strictEqual(deriveWebBase("https://webpals.example/abc123"), "https://webpals.example/");
 });
 
 // ---- the state oracle ------------------------------------------------------------------------

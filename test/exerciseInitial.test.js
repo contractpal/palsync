@@ -186,6 +186,19 @@ describe("initial state on WEB", () => {
         assert.strictEqual(res.status, "passed");
     });
 
+    test("WEB step pages resolve from the landing directory, not the initial page's directory", async () => {
+        const pg = fakePage({ url: "https://web.test/index.html", text: "Patio Contact" });
+        const h = deps({ page: pg, kind: "web" });
+        h.deps.waitForRenderablePage = async (p, url) => { h.gotoCalls.push(url); p._url = url; };
+        const res = await runExercise(null, "g", {
+            initial: { page: "services/patio.html", expect: ["Patio"] },
+            steps: [{ page: "contact.html", expect: ["Contact"] }], workflow: "web", browser: true
+        }, h.deps);
+        assert.strictEqual(res.status, "passed", JSON.stringify(res));
+        assert.ok(h.gotoCalls.includes("https://web.test/abc/services/patio.html"), h.gotoCalls.join(", "));
+        assert.ok(h.gotoCalls.includes("https://web.test/abc/contact.html"), h.gotoCalls.join(", "));
+    });
+
     test("the WEB initial target keeps the documented plain-link ?action= form", () => {
         assert.strictEqual(
             webInitialPath({ page: "list.pal", target: { action: "openThing", params: { id: "9" } } }),

@@ -193,12 +193,19 @@ function describeTargetMismatch(requested, state) {
         "\n  observed — " + (obs.length ? obs.join("; ") : "(nothing identifiable rendered)");
 }
 
-// Web test instances serve every route under origin + the first path segment. preview.js,
-// screenshot.js and exercise.js all derived this independently; this is the one definition.
+// Web test instances serve every route from the DIRECTORY of the landing page. preview.js,
+// screenshot.js and exercise.js all use this one definition.
+// Bug (found live, 2026-09-10 in pal_fetch; 2026-12-10 in pal_screenshot): the test session often
+// lands at the domain root (https://webpals.example/index.html). Taking the first path segment
+// turned "index.html" into a directory, so page "x.html" loaded ".../index.html/x.html" and the
+// server rendered the home page instead. Drop only the trailing filename (standard dirname).
+// Call it with the LANDING URL only: after a route navigation the dirname moves with the route.
 function deriveWebBase(landedUrl) {
     const u = new URL(landedUrl);
-    const seg = u.pathname.split("/").filter(Boolean)[0] || "";
-    return u.origin + "/" + (seg ? seg + "/" : "");
+    const segments = u.pathname.split("/");
+    segments.pop(); // the trailing filename, or "" for a directory-style URL
+    const dir = segments.filter(Boolean).join("/");
+    return u.origin + "/" + (dir ? dir + "/" : "");
 }
 
 // Which URL establishes the requested initial state? WEB lands on its public token URL (route

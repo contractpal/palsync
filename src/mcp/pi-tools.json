@@ -370,7 +370,7 @@
       "type": "object",
       "properties": {
         "page": {
-          "description": "WEB page path; default is home.",
+          "description": "Site-root-relative WEB path, as in pal_fetch; default is home.",
           "type": "string"
         },
         "feature": {
@@ -411,7 +411,7 @@
           "type": "string"
         },
         "expect": {
-          "description": "Visible strings proving the intended screen; without them the capture is state-unverified.",
+          "description": "Visible text unique to the intended screen (e.g. its H1); without it the capture is state-unverified.",
           "type": "array",
           "items": {
             "type": "string"
