@@ -608,20 +608,57 @@ async function pruneSkills(workspaceDir, rootDir, keepNames) {
 // Remove retired skill FILES (not whole skills: pruneSkills handles those) left behind in a still-live
 // skill dir — e.g. pal-loop/references/verify-ladder.md, deleted from the bundle but lingering in old
 // workspaces teaching an obsolete method. Safety rule (non-negotiable): delete only if the path is in
-// RETIRED_SKILL_FILES, the file is not in the current bundle, and its sha256 is a shipped version.
+// the retired list, the file is not in the current bundle, and its sha256 is a shipped version.
 // Returns the removed paths, relative to the skills root (e.g. "pal-loop/references/handoff.md").
-async function pruneRetiredSkillFiles(workspaceDir, rootDir, currentPaths) {
-    const skillsRoot = path.join(workspaceDir, rootDir, "skills");
+//
+// Containment: never delete through a symlink. A list key must be a plain relative POSIX path (no
+// absolute, no `..`); every component from the skills root down to the file is lstat-checked and
+// any symlink skips the candidate — so a symlinked parent (or file) cannot redirect the delete
+// outside the workspace, and a symlink's target bytes are never judged. Only a regular file is
+// hashed (a directory/FIFO/special file at the path is skipped, never read). Missing paths
+// (ENOENT/ENOTDIR at any component) skip without throwing. Keys are also matched against the
+// current bundle case-insensitively: on a case-insensitive filesystem a case-only rename could
+// make a retired key resolve to a live bundle file.
+//
+// `retired` defaults to the checked-in list; tests pass a small fixture map so they do not need
+// git history. Production callers omit it.
+function isSafeRetiredKey(rel) {
+    return typeof rel === "string" && rel.length > 0 && !path.posix.isAbsolute(rel) &&
+        !rel.split("/").some(part => !part || part === "." || part === "..");
+}
+
+async function pruneRetiredSkillFiles(workspaceDir, rootDir, currentPaths, retired = RETIRED_SKILL_FILES) {
+    const skillsRoot = path.resolve(workspaceDir, rootDir, "skills");
+    const currentLower = new Set();
+    if (currentPaths) for (const p of currentPaths) currentLower.add(p.toLowerCase());
     const removed = [];
     const dirs = new Set();
-    for (const rel of Object.keys(RETIRED_SKILL_FILES).sort()) {
-        if (currentPaths && currentPaths.has(rel)) continue; // never delete a file in the current bundle
-        const dest = path.join(skillsRoot, rel);
+    for (const rel of Object.keys(retired).sort()) {
+        if (!isSafeRetiredKey(rel)) continue; // absolute / `..` key: never resolve outside the root
+        if (currentLower.has(rel.toLowerCase())) continue; // in the current bundle (case-insensitive)
+        // Containment: the resolved dest must stay inside the skills root.
+        const dest = path.resolve(skillsRoot, rel);
+        if (dest !== skillsRoot && !dest.startsWith(skillsRoot + path.sep)) continue;
+        const parts = rel.split("/");
+        let cur = skillsRoot;
+        let stat = null;
+        let skip = false;
+        for (let i = 0; i < parts.length; i++) {
+            cur = path.join(cur, parts[i]);
+            try { stat = await fs.lstat(cur); }
+            catch (e) {
+                if (e.code === "ENOENT" || e.code === "ENOTDIR") { skip = true; break; }
+                throw e;
+            }
+            if (stat.isSymbolicLink()) { skip = true; break; } // never follow, at any level
+            if (i < parts.length - 1 && !stat.isDirectory()) { skip = true; break; }
+        }
+        if (skip || !stat || !stat.isFile()) continue; // missing, symlinked, or not a regular file
         let bytes;
         try { bytes = await fs.readFile(dest); }
-        catch (e) { if (e.code === "ENOENT") continue; throw e; }
+        catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") continue; throw e; }
         const hash = crypto.createHash("sha256").update(bytes).digest("hex");
-        if (!RETIRED_SKILL_FILES[rel].includes(hash)) continue; // user-edited copy: keep
+        if (!(retired[rel] || []).includes(hash)) continue; // user-edited copy: keep
         await fs.rm(dest, { force: true });
         removed.push(rel);
         dirs.add(path.dirname(dest));
@@ -640,14 +677,18 @@ async function pruneRetiredSkillFiles(workspaceDir, rootDir, currentPaths) {
 
 // Paths (relative to the skills root) the current bundle ships: every SKILL.md plus its
 // references/* assets, and the shared references/. pruneRetiredSkillFiles never deletes these.
+// Keys are POSIX (`/`-joined) to match retiredSkillFiles.json on every platform: on Windows
+// path.join would yield `references\foo.md`, which would never match a retired key.
+function toPosix(p) { return p.split(path.sep).join("/"); }
+
 async function currentBundlePaths(skills) {
     const paths = new Set();
     for (const s of skills) {
         paths.add(s.name + "/SKILL.md");
-        for (const asset of (s.assets || [])) paths.add(s.name + "/" + asset);
+        for (const asset of (s.assets || [])) paths.add(toPosix(s.name + "/" + asset));
     }
     for (const asset of await filesUnder(path.join(BUNDLE_DIR, "skills", SHARED_REFERENCES, "references"), "references")) {
-        paths.add(SHARED_REFERENCES + "/" + asset);
+        paths.add(toPosix(SHARED_REFERENCES + "/" + asset));
     }
     return paths;
 }

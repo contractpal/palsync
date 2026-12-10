@@ -38,9 +38,10 @@ function gitBuffer(args) {
 }
 
 // Every path ever deleted under the skills bundle (no-renames: a renamed file counts as deleted
-// at its old path), minus paths that exist in the current bundle.
+// at its old path), minus paths that exist in the current bundle. --diff-merges=first-parent
+// lists deletions a merge commit brought in, which plain `git log` diffs skip.
 function retiredPaths() {
-    const log = git(["log", "--no-renames", "--diff-filter=D", "--name-only", "--format=", "--", SKILLS_PREFIX]);
+    const log = git(["log", "--no-renames", "--diff-filter=D", "--diff-merges=first-parent", "--name-only", "--format=", "--", SKILLS_PREFIX]);
     const current = new Set(git(["ls-files", "--", SKILLS_PREFIX]).split("\n").filter(Boolean));
     const deleted = new Set();
     for (const line of log.split("\n")) {

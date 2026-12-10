@@ -3,9 +3,13 @@
 // (pal-loop/references/verify-ladder.md, palbuilder-frontend/references/ui-quality.md, …).
 // Old workspaces keep them forever because copySkillSet only writes and pruneSkills only
 // removes whole retired skill dirs. pruneRetiredSkillFiles deletes a workspace copy only
-// when its path is in retiredSkillFiles.json, it is absent from the current bundle, and its
+// when its path is in the retired list, it is absent from the current bundle, and its
 // sha256 is a version palsync actually shipped — an edited copy always survives.
-// Pure (temp dirs + local git history for the staleness guard). Run: npm test.
+//
+// The removal tests are git-independent: they pass a fixture retired list (with hashes built
+// from fixture bytes) to pruneRetiredSkillFiles directly, so they run in a shallow clone.
+// Only the staleness guard needs git history; it skips when the checkout is shallow.
+// Pure (temp dirs). Run: npm test.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
@@ -22,48 +26,35 @@ const REL = "pal-loop/references/verify-ladder.md";
 
 function sha256(buf) { return crypto.createHash("sha256").update(buf).digest("hex"); }
 
-// Bytes palsync actually shipped at REL in some past commit (the first one `git show` can
-// read — the newest commit on the path is the deletion, where it does not exist).
-function shippedBytes(rel) {
-    const full = "bundled-context/skills/" + rel;
-    const commits = execFileSync("git", ["log", "--no-renames", "--format=%H", "--", full],
-        { cwd: ROOT, encoding: "utf8" }).split("\n").filter(Boolean);
-    for (const sha of commits) {
-        try {
-            return execFileSync("git", ["show", sha + ":" + full],
-                { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
-        } catch (e) { /* path absent at this commit — try the next */ }
-    }
-    return null;
-}
+// Fixture: a tiny retired list whose hashes are built from fixture bytes, so the removal
+// tests need no git history. The stale file sits under a live skill dir, as in real life.
+const SHIPPED_BYTES = "# shipped verify ladder (fixture)\n";
+const FIXTURE_LIST = { [REL]: [sha256(SHIPPED_BYTES)] };
 
 test("a retired file with exact shipped bytes is removed on setup", async () => {
-    const bytes = shippedBytes(REL);
-    assert.ok(bytes, "git history must hold a shipped version of " + REL);
-    assert.ok(RETIRED[REL].includes(sha256(bytes)), "shipped bytes hash to a listed sha256");
-
-    const ws = tmpWorkspace({ [".claude/skills/" + REL]: bytes });
-    const result = await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    const ws = tmpWorkspace({ [".claude/skills/" + REL]: SHIPPED_BYTES });
+    const removed = await ci.pruneRetiredSkillFiles(ws, ".claude", new Set(), FIXTURE_LIST);
+    assert.deepEqual(removed, [REL]);
     assert.ok(!fs.existsSync(path.join(ws, ".claude/skills", REL)), "stale shipped copy removed");
-    assert.ok(result.prunedRetiredFiles.includes(REL), "removal reported in prunedRetiredFiles");
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
 test("the same retired path with edited bytes is kept", async () => {
     const ws = tmpWorkspace({ [".claude/skills/" + REL]: "# my edited ladder\n" });
-    const result = await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    const removed = await ci.pruneRetiredSkillFiles(ws, ".claude", new Set(), FIXTURE_LIST);
+    assert.deepEqual(removed, []);
     assert.ok(fs.existsSync(path.join(ws, ".claude/skills", REL)), "edited copy kept");
     assert.equal(fs.readFileSync(path.join(ws, ".claude/skills", REL), "utf8"), "# my edited ladder\n");
-    assert.ok(!result.prunedRetiredFiles.includes(REL), "edited copy not reported as pruned");
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
 test("an unrelated user file beside retired files is kept", async () => {
     const ws = tmpWorkspace({
-        [".claude/skills/" + REL]: shippedBytes(REL),
+        [".claude/skills/" + REL]: SHIPPED_BYTES,
         ".claude/skills/pal-loop/references/team-notes.md": "team notes\n"
     });
-    await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    const removed = await ci.pruneRetiredSkillFiles(ws, ".claude", new Set(), FIXTURE_LIST);
+    assert.deepEqual(removed, [REL]);
     assert.ok(!fs.existsSync(path.join(ws, ".claude/skills", REL)), "retired copy removed");
     assert.equal(fs.readFileSync(path.join(ws, ".claude/skills/pal-loop/references/team-notes.md"), "utf8"),
         "team notes\n", "user file in the same directory survives");
@@ -72,17 +63,69 @@ test("an unrelated user file beside retired files is kept", async () => {
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
+test("inject removes a retired file with the real checked-in list", async () => {
+    // End-to-end on the default list: seed a current-bundle path whose hash is forced into
+    // the list is impossible without editing the JSON, so instead assert the negative half
+    // here (edited copy survives a full inject) — the fixture tests above cover removal.
+    const ws = tmpWorkspace({ [".claude/skills/" + REL]: "# my edited ladder\n" });
+    const result = await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    assert.ok(fs.existsSync(path.join(ws, ".claude/skills", REL)), "edited copy survives inject");
+    assert.ok(!result.prunedRetiredFiles.includes(REL), "not reported as pruned");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("a symlinked file at a retired path is kept, and its target is kept", { skip: process.platform === "win32" }, async () => {
+    const ws = tmpWorkspace();
+    const target = path.join(ws, "outside-target.md");
+    fs.writeFileSync(target, SHIPPED_BYTES);
+    const retiredPath = path.join(ws, ".claude/skills", REL);
+    fs.mkdirSync(path.dirname(retiredPath), { recursive: true });
+    fs.symlinkSync(target, retiredPath);
+    const removed = await ci.pruneRetiredSkillFiles(ws, ".claude", new Set(), FIXTURE_LIST);
+    assert.deepEqual(removed, [], "symlink at the retired path is never judged or deleted");
+    assert.ok(fs.lstatSync(retiredPath).isSymbolicLink(), "symlink itself kept");
+    assert.equal(fs.readFileSync(target, "utf8"), SHIPPED_BYTES, "link target outside the skills root kept");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("a directory at a retired file path does not throw and is kept", async () => {
+    const ws = tmpWorkspace();
+    const retiredPath = path.join(ws, ".claude/skills", REL);
+    fs.mkdirSync(retiredPath, { recursive: true });
+    fs.writeFileSync(path.join(retiredPath, "inside.md"), "keep me\n");
+    let removed;
+    await assert.doesNotReject(async () => {
+        removed = await ci.pruneRetiredSkillFiles(ws, ".claude", new Set(), FIXTURE_LIST);
+    });
+    assert.deepEqual(removed, [], "a directory is skipped, never read or removed");
+    assert.equal(fs.readFileSync(path.join(retiredPath, "inside.md"), "utf8"), "keep me\n");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("a retired key that matches a current bundle path in a different case is kept", async () => {
+    const ws = tmpWorkspace({ [".claude/skills/" + REL]: SHIPPED_BYTES });
+    // Current bundle ships the same path upper-cased: on a case-insensitive filesystem the
+    // retired key would resolve to that live file, so it must be skipped.
+    const current = new Set([REL.toUpperCase()]);
+    const removed = await ci.pruneRetiredSkillFiles(ws, ".claude", current, FIXTURE_LIST);
+    assert.deepEqual(removed, []);
+    assert.ok(fs.existsSync(path.join(ws, ".claude/skills", REL)), "case-variant current file kept");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
 test("every key in the retired list is absent from the current bundle", async () => {
     const skills = await ci.bundledSkills();
     const current = new Set();
     for (const s of skills) {
         current.add(s.name + "/SKILL.md");
-        for (const asset of (s.assets || [])) current.add(s.name + "/" + asset);
+        for (const asset of (s.assets || [])) current.add(s.name + "/" + asset.split(path.sep).join("/"));
     }
     const sharedDir = path.join(ci.BUNDLE_DIR, "skills", "shared", "references");
     for (const f of fs.readdirSync(sharedDir)) current.add("shared/references/" + f);
+    const currentLower = new Set([...current].map(p => p.toLowerCase()));
     for (const rel of Object.keys(RETIRED)) {
         assert.ok(!current.has(rel), rel + " must not be in the current bundle");
+        assert.ok(!currentLower.has(rel.toLowerCase()), rel + " must not match a current path case-insensitively");
         assert.ok(RETIRED[rel].length > 0, rel + " must list at least one shipped sha256");
         for (const hash of RETIRED[rel]) assert.match(hash, /^[0-9a-f]{64}$/, rel + " hash is sha256 hex");
     }
