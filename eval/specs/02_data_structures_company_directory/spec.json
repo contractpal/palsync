@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "status": "approved",
+  "outcome": "Staff browse an employee directory filtered by office. HR adds an employee with a department and an office; the directory shows the department name and office city, and a footer line shows the support email.",
+  "approvedRisks": [],
+  "contracts": [
+    "One console page (console.html) for the directory. No other pages.",
+    "Datasets: employees (employeeId primary key, first String 50 notNull, last String 50 notNull, email String 100 notNull notEmpty indexed, departmentId String 50 referencing departments, officeCode String 10 indexed, createdAt DateOnly default today) and departments (departmentId primary key, name String 50 notNull).",
+    "Department seed rows: Engineering, Sales, Operations, HR.",
+    "Offices are exactly four fixed reference rows, not a DataSet and not hard-coded strings: SLC / Salt Lake City / America/Denver; CED / Cedar City / America/Denver; AUS / Austin / America/Chicago; RDU / Raleigh / America/New_York; columns officeCode, city, timezone. They populate the Office filter and the form select and are read-only at runtime.",
+    "Site settings are key-value entries, not a DataSet and not hard-coded: companyName=Acme Rentals, supportEmail=help@acmerentals.example, directoryPageSize=25. They are read at render and never written.",
+    "Form inputs are named after their fields: first, last, email, departmentId, officeCode.",
+    "The Office filter is a select named officeCode with option values SLC, CED, AUS, RDU and a blank value ('') for All offices; its labels are All offices, Salt Lake City, Cedar City, Austin, Raleigh; its label is Office and its button is Filter.",
+    "Directory: heading Employee directory; header button Add employee; filter label Office with options All offices, Salt Lake City, Cedar City, Austin, Raleigh and button Filter; columns Name, Email, Department, Office; empty text No employees match this filter.; footer line Questions? Contact help@acmerentals.example.",
+    "Add employee form: card title Add employee; labels First name, Last name, Email, Department, Office; buttons Save and Cancel.",
+    "Validation text: Enter a valid email address. (empty or invalid email)."
+  ],
+  "constraints": [
+    "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
+    "The directory lists employees sorted by last name ascending, each row showing the department name resolved from departmentId and the office city resolved from officeCode.",
+    "Build the joined directory read with the platform join or read-model structure; never look up departments row by row inside the list loop.",
+    "Rows per page come from the directoryPageSize setting (25), not from hard-coded markup or workflow values.",
+    "A rejected save writes no employees row.",
+    "Never hard-code office rows or settings values in workflow or HTML; never add extra pages or web workflows.",
+    "The console workflow compiles with 0 notes.",
+    "Layout: page header (Employee directory + Add employee), then the Office filter bar, then the data table, then the footer support-email line; add employee is a form card under the page header."
+  ],
+  "nonGoals": [
+    "Pagination controls, empty departments, inactive employees, duplicate email handling, edit or delete employee, and department management screens."
+  ],
+  "chunks": [
+    { "id": "C1", "title": "Add employees to the directory", "dependsOn": [],
+      "checks": [
+        { "id": "A1", "sentence": "Add employee with a first name, last name, email, department, and office adds a directory row showing that person with the department name and office city.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add employee", "expect": ["Add employee", "First name", "Last name", "Email", "Department", "Office"] },
+            { "fill": { "first": "Ada{{runId}}", "last": "Zebra{{runId}}", "email": "ada-{{runId}}@example.com", "departmentId": "Engineering", "officeCode": "CED" },
+              "click": "Save", "expect": ["Employee directory", "Ada{{runId}}", "Zebra{{runId}}", "Engineering", "Cedar City"], "absent": ["CED"] }
+          ] } },
+        { "id": "A2", "sentence": "An invalid email shows Enter a valid email address. and adds no employee.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add employee", "expect": ["Email"] },
+            { "fill": { "first": "Bad{{runId}}", "last": "Mail{{runId}}", "email": "not-an-email", "departmentId": "Sales", "officeCode": "AUS" },
+              "click": "Save", "expect": ["Enter a valid email address."] },
+            { "click": "Cancel", "expect": ["Employee directory"], "absent": ["Bad{{runId}}"] }
+          ] } },
+        { "id": "A3", "sentence": "The directory footer shows Questions? Contact help@acmerentals.example.",
+          "script": { "workflow": "console", "steps": [
+            { "expect": ["Employee directory", "Questions? Contact help@acmerentals.example"] }
+          ] } }
+      ] },
+    { "id": "C2", "title": "Filter the directory by office", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A4", "sentence": "Filtering by Cedar City shows only the Cedar City employee, and All offices shows the Austin employee again.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add employee", "expect": ["First name"] },
+            { "fill": { "first": "Cedar{{runId}}", "last": "Person{{runId}}", "email": "cedar-{{runId}}@example.com", "departmentId": "Operations", "officeCode": "CED" },
+              "click": "Save", "expect": ["Cedar{{runId}}"] },
+            { "click": "Add employee", "expect": ["First name"] },
+            { "fill": { "first": "Austin{{runId}}", "last": "Person{{runId}}", "email": "austin-{{runId}}@example.com", "departmentId": "HR", "officeCode": "AUS" },
+              "click": "Save", "expect": ["Austin{{runId}}"] },
+            { "fill": { "officeCode": "CED" }, "click": "Filter",
+              "expect": ["Cedar{{runId}}", "Cedar City"], "absent": ["Austin{{runId}}"] },
+            { "fill": { "officeCode": "" }, "click": "Filter",
+              "expect": ["Austin{{runId}}", "Cedar{{runId}}"] }
+          ] } }
+      ] },
+    { "id": "C3", "title": "Data structure choices", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A5", "sentence": "Offices use the platform fixed reference structure, settings use the platform key-value structure, and the directory read uses the platform join structure with no per-row department lookup loop, and the directory page size is read from the directoryPageSize setting (25), not hard-coded." },
+        { "id": "A6", "sentence": "The directory looks like a clean, professional tool on desktop and mobile." }
+      ] }
+  ],
+  "blockers": [],
+  "notes": [
+    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A5 is review-only because a browser script cannot see which platform structures store the values. The page-size setting read is part of A5 review for the same reason. A6 is review-only because look and feel cannot be scripted."
+  ]
+}

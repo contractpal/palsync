@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "status": "approved",
+  "outcome": "Visitors read a four-page marketing site for Signal Ridge, reach the contact page, and crawlers can read robots.txt, sitemap.xml, and llms.txt.",
+  "approvedRisks": [],
+  "contracts": [
+    "Public web pages only: Home, Services, About, Contact on one web page shell (web.html). No console pages.",
+    "Site-wide navigation: brand text Signal Ridge; nav labels Home, Services, About, Contact; persistent call to action Book a planning call.",
+    "Site navigation is in <nav>; page content is in <main>.",
+    "Home: heading Field operations that stay on schedule; subhead Signal Ridge helps service teams turn scattered dispatch, staffing, and inventory work into calm weekly operating rhythms.; primary action Book a planning call to the contact page; secondary action See services to the services page; section heading What gets steadier; outcomes Dispatch clarity (Know who is going where before the day starts.), Inventory confidence (See what is ready, missing, and waiting on a vendor.), Manager rhythm (Run one weekly meeting that catches drift early.).",
+    "Services: heading Services for teams outgrowing spreadsheets; subhead Simple operating systems for dispatch, inventory, and team leads.; services Workflow audit (A one-week review of handoffs, delays, duplicate entry, and reporting gaps.), Pilot operating board (A lightweight dashboard and meeting cadence your managers can use immediately.), Implementation coaching (Four weeks of working sessions to move the new rhythm into daily use.).",
+    "About: heading Built for practical operators; subhead Signal Ridge works with teams that need fewer surprises, not more software theater.; body We design small, durable operating systems around the people already doing the work. The goal is a better week for dispatchers, field leads, and managers.",
+    "Contact: heading Plan the next steady week; subhead Tell us where the work gets stuck. We will reply with two useful next steps.; line Email hello@signalridge.example to book a planning call.; action Email Signal Ridge as a mailto link to hello@signalridge.example.",
+    "SEO per page — Home: title Signal Ridge, description Field operations consulting for dispatch, inventory, and manager rhythm in growing service teams., og image https://signalridge.example/og/home.jpg, schema Organization. Services: title Services — Signal Ridge, description Workflow audits, pilot operating boards, and implementation coaching for field-service operators., og image https://signalridge.example/og/services.jpg, schema Service. About: title About Signal Ridge, description A practical operations consulting studio focused on steadier weeks for field-service teams., og image https://signalridge.example/og/about.jpg, schema AboutPage. Contact: title Contact Signal Ridge, description Book a planning call with Signal Ridge to identify the next useful operating improvement., og image https://signalridge.example/og/contact.jpg, schema ContactPage. Canonical base https://signalridge.example.",
+    "Canonical page URLs: https://signalridge.example/ (Home), https://signalridge.example/services (Services), https://signalridge.example/about (About), https://signalridge.example/contact (Contact).",
+    "Crawler files: robots.txt contains User-agent: *, Allow: /, and Sitemap: https://signalridge.example/sitemap.xml. llms.txt contains Signal Ridge, the line Signal Ridge is a fictional operations consulting studio for field-service teams., and links to Home, Services, About, Contact. sitemap.xml lists the four canonical page URLs."
+  ],
+  "constraints": [
+    "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
+    "Every navigation label routes to its page: Home, Services, About, Contact, and the Book a planning call actions lead to the contact page; See services leads to the services page.",
+    "robots.txt, sitemap.xml, and llms.txt return plain crawler bodies, not the web page shell.",
+    "Each page carries its exact SEO title, description, canonical URL, absolute og:image URL, and JSON-LD schema from contracts.",
+    "No datasets, console workflows, transaction workflows, jobs, or lead form. The contact action is a mailto link.",
+    "Never invent statistics, testimonials, or other claims beyond the approved copy.",
+    "The web workflow compiles with 0 notes.",
+    "Layout: home is a marketing shell with a split hero (copy and calls to action left, What gets steadier outcomes as ranked rows right, sharing the first desktop viewport), then a call-to-action section and footer nav; services is a page header with a numbered service list, then call to action and footer; about is an editorial split (header and subhead one side, body paragraph the other), then call to action and footer; contact is a page header with a compact contact panel, then footer. Navigation is a full-width sticky row (not a floating pill) with a secondary Book a planning call action, the skip link shows only on keyboard focus, and at mobile width every split becomes one column with no horizontal overflow."
+  ],
+  "nonGoals": [
+    "A 404 page, analytics, multilingual routes, or a lead capture form."
+  ],
+  "chunks": [
+    { "id": "C1", "title": "Home page", "dependsOn": [],
+      "checks": [
+        { "id": "A1", "sentence": "The home page shows Field operations that stay on schedule, its subhead, and the three outcomes under What gets steadier.",
+          "script": { "workflow": "web", "steps": [
+            { "expect": ["Field operations that stay on schedule", "Signal Ridge helps service teams turn scattered dispatch, staffing, and inventory work into calm weekly operating rhythms.", "What gets steadier", "Dispatch clarity", "Inventory confidence", "Manager rhythm"] }
+          ] } },
+        { "id": "A2", "sentence": "The home page title is Signal Ridge with its approved description and https://signalridge.example/og/home.jpg og image.",
+          "script": { "workflow": "web", "steps": [
+            { "expect": ["Signal Ridge", "Field operations consulting for dispatch, inventory, and manager rhythm in growing service teams.", "https://signalridge.example/og/home.jpg"] }
+          ] } }
+      ] },
+    { "id": "C2", "title": "Services, About, and Contact pages", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A3", "sentence": "Navigation reaches Services with heading Services for teams outgrowing spreadsheets and its three services.",
+          "script": { "workflow": "web", "steps": [
+            { "click": "Services", "expect": ["Services for teams outgrowing spreadsheets", "Simple operating systems for dispatch, inventory, and team leads.", "Workflow audit", "Pilot operating board", "Implementation coaching"] }
+          ] } },
+        { "id": "A4", "sentence": "Navigation reaches About with heading Built for practical operators and its approved body text.",
+          "script": { "workflow": "web", "steps": [
+            { "click": "About", "expect": ["Built for practical operators", "Signal Ridge works with teams that need fewer surprises, not more software theater.", "We design small, durable operating systems around the people already doing the work. The goal is a better week for dispatchers, field leads, and managers."] }
+          ] } },
+        { "id": "A5", "sentence": "Book a planning call reaches Contact with heading Plan the next steady week and the line Email hello@signalridge.example to book a planning call.",
+          "script": { "workflow": "web", "steps": [
+            { "click": "Book a planning call", "within": "main", "expect": ["Plan the next steady week", "Tell us where the work gets stuck. We will reply with two useful next steps.", "Email hello@signalridge.example to book a planning call."] }
+          ] } }
+      ] },
+    { "id": "C3", "title": "Crawler files", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A6", "sentence": "robots.txt returns User-agent: *, Allow: /, and the absolute sitemap URL as a text body.",
+          "script": { "workflow": "web", "steps": [
+            { "page": "robots.txt", "expect": ["User-agent: *", "Allow: /", "Sitemap: https://signalridge.example/sitemap.xml"] }
+          ] } },
+        { "id": "A7", "sentence": "sitemap.xml lists the four canonical page URLs.",
+          "script": { "workflow": "web", "steps": [
+            { "page": "sitemap.xml", "expect": ["https://signalridge.example/", "https://signalridge.example/services", "https://signalridge.example/about", "https://signalridge.example/contact"] }
+          ] } },
+        { "id": "A8", "sentence": "llms.txt returns Signal Ridge and the approved summary line as a text body.",
+          "script": { "workflow": "web", "steps": [
+            { "page": "llms.txt", "expect": ["Signal Ridge", "Signal Ridge is a fictional operations consulting studio for field-service teams."] }
+          ] } }
+      ] },
+    { "id": "C4", "title": "Page presentation and SEO", "dependsOn": ["C2"],
+      "checks": [
+        { "id": "A9", "sentence": "Services, About, and Contact each carry their exact SEO title, description, canonical URL, absolute og:image, and JSON-LD schema from contracts." },
+        { "id": "A10", "sentence": "Each page has a distinct composition and the site looks like a clean, professional tool on desktop and mobile with no horizontal overflow." }
+      ] }
+  ],
+  "blockers": [],
+  "notes": [
+    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A9 is review-only because a browser script checks visible text, not head metadata or JSON-LD. A10 is review-only because look and feel cannot be scripted."
+  ]
+}

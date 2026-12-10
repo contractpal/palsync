@@ -97,7 +97,7 @@ if (argv[0] === "help" || argv.includes("--help") || argv.includes("-h")) {
         "  palsync --dir <path>    exact workspace folder for THIS SESSION ONLY (the remembered folder is kept; same path meaning as setup --dir)\n" +
         "  palsync --agent codex|pi|opencode|gemini|cursor|copilot|antigravity   use another agent instead of Claude Code (default: claude)\n" +
         "                         pi: palsync + Playwright MCP servers from .pi/mcp.json, launched with --tools +codemode\n" +
-        "  palsync --eval [spec]   benchmark-harness mode: pick a spec, force create-pal, inject SPEC.md\n" +
+        "  palsync --eval [spec]   benchmark-harness mode: pick a spec, force create-pal, inject spec.json (impact tasks: SPEC.md + EXECUTION.md)\n" +
         "  palsync --settings      choose how much checking PalSync does, and whether to review at the end\n" +
         "  palsync --version       print the build\n\n" +
         require("../src/cli/syncCommands").USAGE + "\n"
@@ -141,7 +141,7 @@ function parseAgentFlag(args) {
 const agentFlag = parseAgentFlag(argv);
 
 // --eval [name]: benchmark-harness mode. Adds a "pick a spec" step before login, forces
-// create-mode, prefills the new-pal name from the spec, and injects SPEC.md/EXECUTION.md
+// create-mode, prefills the new-pal name from the spec, and injects spec.json
 // into the workspace after setup. Boolean form (`--eval`)
 // shows the interactive spec picker; `--eval <key>` / `--eval=<key>` resolves it directly.
 function parseEvalFlag(args) {
