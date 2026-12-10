@@ -232,8 +232,9 @@ Run `palsync completion check` first. Under `review: auto`, if it returns `REVIE
 run one fresh-context `pal-review`, report its verdict, then re-run `palsync completion check`.
 The `review` setting still applies: **off** → no review; **ask** → offer a final review;
 **auto** → the review above. Under `auto` the gate returns `REVIEW_FAILED` until a fresh PASS
-review exists. At the end `palsync completion check` must report `COMPLETE` or
-`BLOCKED_HANDOFF`.
+review exists. A spec with no scripted check returns `REVIEW_ONLY` under off/ask: no tool
+proved it, so offer `pal-review` and do not report it complete. At the end
+`palsync completion check` must report `COMPLETE` or `BLOCKED_HANDOFF`.
 Commit. Report: what shipped (per chunk), the check results, human gates (`captured:false`
 screenshots name exactly what a person must look at), and decisions you made (also in `notes`).
 **Blockers last**: each one with its reason, what you tried, and what the user must decide.

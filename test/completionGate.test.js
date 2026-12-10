@@ -414,6 +414,37 @@ test("the review-failed message states scope so it cannot conscript an unrelated
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
+// Live session: a migrated spec with only review-only checks reported COMPLETE although no tool
+// proved any check. Done means every approved check passed; the gate must not claim it with no evidence.
+const REVIEW_ONLY_CHUNKS = [{
+    id: "C1", title: "Look and feel", dependsOn: [],
+    checks: [{ id: "A1", sentence: "A human judges the screen professional." }]
+}];
+
+test("no scripted check: review=off/ask never report COMPLETE, and Stop is not blocked", () => {
+    for (const review of ["off", "ask"]) {
+        const ws = specWorkspace({ chunks: REVIEW_ONLY_CHUNKS });
+        const gate = completionGate.checkWorkspace(ws, { review });
+        assert.equal(gate.state, "REVIEW_ONLY");
+        assert.equal(gate.completionPassed, false);
+        assert.equal(gate.allow, true, "an all-review spec must not trap every Stop");
+        assert.match(gate.message, /no tool proved/i);
+        assert.match(gate.message, /pal-review/);
+        const text = completionGate.formatCompletion(gate);
+        assert.doesNotMatch(text, /COMPLETE/);
+        assert.match(text, /A1: verify by review/);
+        fs.rmSync(ws, { recursive: true, force: true });
+    }
+});
+
+test("no scripted check: review=auto with a fresh PASS review is COMPLETE", () => {
+    const ws = specWorkspace({ chunks: REVIEW_ONLY_CHUNKS });
+    writeReview(ws, "PASS");
+    const gate = completionGate.checkWorkspace(ws, { review: "auto" });
+    assert.notEqual(gate.state, "REVIEW_ONLY");
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
 // Review is a preference, not a lifecycle law: off/ask complete without a review, and a leftover
 // REVIEW.md from an earlier build cannot trap an unrelated session.
 test("review=off and review=ask complete without any review", () => {

@@ -117,6 +117,14 @@ function checkSpec(workspaceDir, parsed, reviewMode) {
     // Review-only checks have no script, so the gate proved only the scripted ones;
     // formatCompletion lists them per chunk as verify-by-review.
     const hasReviewOnly = checks.some(check => !check.scripted);
+    // With no scripted check, COMPLETE would rest on no evidence at all. Only an independent review
+    // can prove such a spec, so off/ask report REVIEW_ONLY (never COMPLETE) without blocking Stop.
+    if (reviewMode !== "auto" && !checks.some(check => check.scripted)) {
+        return result("REVIEW_ONLY", true, false,
+            "No acceptance check has a script, so no tool proved any check. Only a review can judge " +
+            "them: offer pal-review; the user decides. Do not report this build as complete without it.",
+            { reviewMode, checks, chunks });
+    }
     return completeWithReview(workspaceDir, reviewMode, { checks, chunks }, {
         allDone: "All script-verified spec checks pass",
         complete: hasReviewOnly
@@ -185,6 +193,7 @@ function formatCompletion(value) {
     const heading = value.state === "COMPLETE" ? "COMPLETE"
         : value.state === "BLOCKED_HANDOFF" ? "BLOCKED HANDOFF"
         : value.state === "NOT_APPLICABLE" ? "WORK IN PROGRESS"
+        : value.state === "REVIEW_ONLY" ? "NOT PROVEN"
         : "FAIL";
     const lines = ["palsync completion check — " + heading, "state: " + value.state, value.message];
     if (value.state === "COMPLETE" && value.reviewMode === "ask") {
