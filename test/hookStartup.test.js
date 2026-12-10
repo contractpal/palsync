@@ -11,7 +11,7 @@ const { spawnSync } = require("node:child_process");
 
 const BIN = path.join(__dirname, "..", "bin", "palsync.js");
 const HEAVY = [
-    "src/cli/syncCommands.js", "src/mcp/", "src/core/goal.js", "src/core/reviewCheck.js",
+    "src/cli/syncCommands.js", "src/mcp/", "src/core/spec.js", "src/core/goal.js", "src/core/reviewCheck.js",
     "src/core/push.js", "src/core/preview.js", "src/core/datasets.js", "src/core/lock.js"
 ];
 

@@ -1,5 +1,5 @@
 "use strict";
-// Stop-hook behavior for direct (`pal-fix`) sessions. No GOAL.md means the completion gate is
+// Stop-hook behavior for direct (`pal-fix`) sessions. No spec.json means the completion gate is
 // NOT_APPLICABLE and "done" is a self-report, so the hook adds one ADVISORY notice when the current
 // pushed version has no runtime check. It must never block: Stop fires on every reply, including a
 // reply that ends the turn to ask the user a question.

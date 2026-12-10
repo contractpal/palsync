@@ -85,7 +85,7 @@ an invented image link.
 
 | Metric | Result | Evidence / notes |
 | --- | ---: | --- |
-| Acceptance checks passed | `<n>` | `<GOAL.md + check output>` |
+| Acceptance checks passed | `<n>` | `<spec.json + check output>` |
 | Acceptance checks failed | `<n>` | |
 | Acceptance checks unverified | `<n>` | |
 | Skills loaded | `<names>` | `<transcript>` |

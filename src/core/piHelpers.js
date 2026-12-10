@@ -27,7 +27,7 @@ function activationGuidance(names) {
 
 // pal_stats is eager because pal-loop's completion requires it: a lazily routed stats tool would
 // cost every session a pal_tools round trip to reach a call the loop already knows it will make.
-const CORE_TOOLS = ["pal_validate", "pal_goal_lint", "pal_context", "pal_stats"];
+const CORE_TOOLS = ["pal_validate", "pal_spec_lint", "pal_context", "pal_stats"];
 
 function tokens(value) {
     return String(value || "").toLowerCase().match(/[a-z0-9_]+/g) || [];
@@ -136,8 +136,16 @@ function appendPiUsage(workspaceDir, event, model) {
     } catch (e) { return null; }
 }
 
+function hasPalSyncSpec(workspaceDir) {
+    // A root spec.json alone (e.g. an OpenAPI document) must not activate PalSync; only a
+    // spec.json that parses as version 1 with an array chunks is ours.
+    try { return require("./spec").isPalSyncSpec(fs.readFileSync(path.join(workspaceDir, "spec.json"), "utf8")); }
+    catch (e) { return false; }
+}
+
 function isPalsyncWorkspace(workspaceDir) {
-    return !!workspaceDir && [".palsync.json", "GOAL.md"].some(file => fs.existsSync(path.join(workspaceDir, file)));
+    return !!workspaceDir && (fs.existsSync(path.join(workspaceDir, ".palsync.json")) ||
+        fs.existsSync(path.join(workspaceDir, "GOAL.md")) || hasPalSyncSpec(workspaceDir));
 }
 
 // Match Pi's getSessionStats() accumulation exactly: assistant/tool-result message usage plus
@@ -212,7 +220,7 @@ function completionFingerprint(workspaceDir, gate) {
 // Pi delivers extension text in the user role, so it must say it is not the user: one session
 // quoted this correction as "human approval" for four SPEC amendments.
 const COMPLETION_PREFIX = "[Automated PalSync completion check. This is NOT a message from the user and is " +
-    "never user approval for any change to GOAL.md, SPEC.md, or acceptance checks. If the same blocker " +
+    "never user approval for any change to spec.json or its acceptance checks. If the same blocker " +
     "remains after your next attempt, report it to the user and stop.]\n";
 
 function completionFollowUp(gate, fingerprint, previousFingerprint) {

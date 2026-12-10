@@ -1,6 +1,6 @@
 ---
 name: pal-review
-description: "Load for fresh independent review of a completed build against GOAL.md. Produces a verdict and fixes; does not edit."
+description: "Load for fresh independent review of a completed build against spec.json. Produces a verdict and fixes; does not edit."
 ---
 
 # pal-review — fresh-eyes evaluation against the goal
@@ -24,8 +24,8 @@ never pal-loop's self-report.
   (or its exact error) in REVIEW.md; a missing attempt caps the verdict at CHANGES-NEEDED.
 - Run `palsync review brief` first. Treat its EVIDENCE LEDGER as primary evidence; open source
   files only for criteria listed under `NO EVIDENCE` or for a specific failed/ambiguous proof.
-- `GOAL.md` (must be `status: approved`) — the contract: outcome, acceptance checks, fixed
-  contracts, constraints, non-goals, and the builder's `## Notes` and `## Blockers`.
+- `spec.json` (must be `status: approved`) — the contract: outcome, acceptance checks, fixed
+  contracts (`contracts`), constraints, nonGoals, and the builder's `notes` and `blockers`.
 - `../palbuilder-frontend/SKILL.md` UI bar — the screenshot loop and defect list for visually
   significant screens.
 - Built artifacts: `pal_fetch` each web page (server-rendered HTML); workflow/fragment files
@@ -42,7 +42,7 @@ If fresh-context reviewer dispatch fails, do not silently self-review. Put `BIAS
   element id; (c) each fragment `action=` has a matching workflow case; (d) `test=` EL syntax
   is real (`${...}` with `eq`/`empty`, no `==`). What it canNOT check — that each `${key}` a
   fragment reads is set by the workflow payload on the rendering path — you verify in arm 2.
-- Every `## Fixed contracts` copy string **verbatim** in served output — `pal_fetch expect:[strings]`
+- Every `contracts` copy string **verbatim** in served output — `pal_fetch expect:[strings]`
   (per-string found/missing verdict, no HTML dump). Real output, not source.
 - Every nav link routes to a real page — no dead links.
 - Every acceptance check actually met — the full set. Read each check's script: a script that
@@ -50,7 +50,7 @@ If fresh-context reviewer dispatch fails, do not silently self-review. Put `BIAS
 - Check new-pal resource ordering; existing pals are not retrofitted unless the goal says so.
 - Constraints and non-goals not violated; datasets the pal only consumes not altered.
 
-Output: per-criterion PASS / FAIL with evidence, citing each finding's check id or GOAL.md section. The
+Output: per-criterion PASS / FAIL with evidence, citing each finding's check id or spec.json field. The
 evidence cell must name the exact proof artifact (`pal_fetch expect` result, `pal_exercise`
 step, `pal_screenshot captured:true`, or file:line trace); vague "code inspection" is not a
 proof artifact for rendered output or data effects.
@@ -84,7 +84,7 @@ proof artifact for rendered output or data effects.
   `possible`; omit `possible` unless there are none of the other kind. No extra file reads for
   this beyond the listed spans; no fix tasks.
 
-- Copy on-brand per the GOAL.md constraints and copy, not just present?
+- Copy on-brand per the spec.json constraints and copy, not just present?
 - Layout meets the `palbuilder-frontend` UI bar: hierarchy, primary action, grouping, states.
 - Colors and fonts in `styles/styles.css` are coherent and match any brand constraints the goal
   records.
@@ -147,7 +147,7 @@ pal_validate: <quote `ok` and `diagnosticCount` — required; missing fields mak
 ## Proof ledger
 | proof id | tool/file evidence | proves |
 ## Conformance
-| check id / GOAL.md section | result | evidence (must match the required evidence class) |
+| check id / spec.json field | result | evidence (must match the required evidence class) |
 ## Action trace (one row per write action — an incomplete row means that action FAILS)
 | action | trigger (file:line) | routed case (file:line) | params read (file:line) | record op (file:line) | payload keys set (file:line) | fragment refs consuming keys (file:line) | result |
 ## Quality / behavior
@@ -175,7 +175,7 @@ The build session runs `palsync completion check`; configured harness hooks may 
 gate, and other harnesses invoke the same CLI gate manually.
 
 ## Rules
-- **Never edit code or GOAL.md.** Findings go back to the builder; a *goal* problem
+- **Never edit code or spec.json.** Findings go back to the builder; a *spec* problem
   (missing/contradictory requirement) is a question for the user, not a self-edit.
 - Judge only against the goal and the `palbuilder-frontend` UI bar. "I'd have done it differently" is not a
   finding; "fails check A4" is. (Code-health notes are advisory and are not findings. They

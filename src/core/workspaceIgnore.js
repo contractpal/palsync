@@ -7,7 +7,7 @@
 // has to remember pathspecs.
 //
 // Ignore EXACT paths only — never the whole .palsync directory. Baseline snapshots,
-// context manifests, GOAL.md, and REVIEW.md remain trackable.
+// context manifests, spec.json, GOAL.md, and REVIEW.md remain trackable.
 //
 // Transient evidence per file:
 //   .agent-work-history/        — content-addressed run artifacts (metadata/notes) written by src/mcp/workHistory.js; ephemeral, rebuildable
@@ -22,7 +22,7 @@
 // Retained (MUST stay trackable):
 //   .palsync/baseline/          — drift baseline snapshots used by pre-push gate to block only NEW errors
 //   .palsync/context-manifest.json / .prev.json — injected context manifest for cost/insights
-//   GOAL.md, REVIEW.md          — lifecycle state
+//   spec.json, GOAL.md, REVIEW.md — lifecycle state
 //   pal.json, pages/, etc.      — source
 
 const fs = require("fs");

@@ -66,7 +66,7 @@ verification level.
 - **ask** (default) — finish, then offer: *"Implementation complete. Run a final review?"*
 - **auto** — run it once at the end and summarize the verdict.
 
-With a GOAL.md, the work is complete when every scripted acceptance check passes `pal_exercise
+With a spec.json, the work is complete when every scripted acceptance check passes `pal_exercise
 {"check":"<id>"}` on the final pushed version (or is a recorded blocker); the completion gate
 enforces this. Completion is not blocked by a review that policy did not ask for; `palsync completion check` enforces review evidence only when `review: auto`.
 

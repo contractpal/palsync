@@ -39,14 +39,14 @@ function claudeStopOutput(gate, { alreadyContinuing = false } = {}) {
 const PROOF_TOOLS = new Set(["pal_exercise", "pal_screenshot", "pal_test", "pal_fetch"]);
 const PUSH_WITHOUT_PROOF = "The pushed version has no runtime check yet.";
 
-// Direct (`pal-fix`) sessions have no GOAL.md, so completion enforcement does not apply and "done"
+// Direct (`pal-fix`) sessions have no spec.json, so completion enforcement does not apply and "done"
 // is a self-report. This is an ADVISORY notice, never a block: Stop fires on every reply, also
 // when the model stops to ask the user a question, so a block here would interrupt normal turns.
 // Keyed on records, not sessions: Claude Code sends no session id to the MCP server, so evidence
 // rows there carry none. The notice fires when the current pushed version (record.localHash) has a
 // pal_push row and no proof row. A pull or a new push changes the hash and retires old rows.
 function pushedWithoutProof(workspaceDir) {
-    // Read the record directly: goal.js is a heavy module and this runs on every Stop.
+    // Read the record directly: spec.js is a heavy module and this runs on every Stop.
     let record = null;
     try {
         const fs = require("fs");

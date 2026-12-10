@@ -397,7 +397,7 @@ function validateSteps(steps) {
             }
         }
         for (const k of ["fill", "params"]) {
-            if (s[k] !== undefined && (typeof s[k] !== "object" || Array.isArray(s[k]) ||
+            if (s[k] !== undefined && (s[k] === null || typeof s[k] !== "object" || Array.isArray(s[k]) ||
                 Object.values(s[k]).some(v => typeof v !== "string" && typeof v !== "number"))) {
                 errs.push(at + " " + k + " must be an object of name → string/number value");
             }
@@ -1139,7 +1139,7 @@ function validateInitial(initial, steps) {
     for (const k of Object.keys(initial)) if (!known.has(k)) errs.push("initial has unknown key " + JSON.stringify(k));
     if (initial.action !== undefined && (typeof initial.action !== "string" || !initial.action.trim())) errs.push("initial.action must be a non-empty action string");
     if (initial.page !== undefined && (typeof initial.page !== "string" || !initial.page.trim())) errs.push("initial.page must be a non-empty WEB route");
-    if (initial.params !== undefined && (typeof initial.params !== "object" || Array.isArray(initial.params) ||
+    if (initial.params !== undefined && (initial.params === null || typeof initial.params !== "object" || Array.isArray(initial.params) ||
         Object.values(initial.params).some(v => typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean"))) {
         errs.push("initial.params must be an object of name → string/number/boolean value");
     }

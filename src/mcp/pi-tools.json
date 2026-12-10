@@ -754,7 +754,7 @@
           ]
         },
         "check": {
-          "description": "GOAL.md acceptance-check id: runs that check's script; omit steps/initial/workflow.",
+          "description": "spec.json acceptance-check id: runs that check's script; omit steps/initial/workflow.",
           "type": "string",
           "maxLength": 32
         }
@@ -1040,9 +1040,9 @@
     ]
   },
   {
-    "name": "pal_goal_lint",
-    "title": "Lint pal goal",
-    "description": "Lint GOAL.md offline: parse errors, draft status, unverifiable acceptance checks, and exercise-script problems. Read-only; one line per finding plus a summary.",
+    "name": "pal_spec_lint",
+    "title": "Lint pal spec",
+    "description": "Lint spec.json offline: parse errors, draft status, unverifiable acceptance checks, and exercise-script problems. Read-only; one line per finding plus a summary.",
     "inputSchema": {
       "type": "object",
       "properties": {}
@@ -1372,7 +1372,7 @@
   {
     "name": "pal_push",
     "title": "Push pal changes",
-    "description": "Push local changes after validating changed files and cross-file contracts. Validation errors cannot be bypassed; force:true handles server drift only. Warnings never block. Refuses locks unless the user supplies the exact typed override. Pre-existing errors in untouched files never block. When a response reports sourceControlEnabled:true, pass commitMessage (a concise what/why summary, recorded as \"Chip: <message>\") on pushes that complete a piece of work; omit it for exploratory pushes. It is ignored when source control is off.",
+    "description": "Push local changes after validating changed files and cross-file contracts. Push is a verify step, never a separate approval — push when a meaningful change is done; do not ask first. Validation errors cannot be bypassed; force:true handles server drift only. Warnings never block. Refuses locks unless the user supplies the exact typed override. Pre-existing errors in untouched files never block. When a response reports sourceControlEnabled:true, pass commitMessage (a concise what/why summary, recorded as \"Chip: <message>\") on pushes that complete a piece of work; omit it for exploratory pushes. It is ignored when source control is off.",
     "inputSchema": {
       "type": "object",
       "properties": {

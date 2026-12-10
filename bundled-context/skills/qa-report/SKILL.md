@@ -19,7 +19,7 @@ claims by requiring evidence before every finding.
 
 Read these before writing:
 
-- `GOAL.md` for the run.
+- `spec.json` for the run.
 - `REVIEW.md` if pal-review ran.
 - Tool transcripts and one `pal_stats` read (`palsync stats` outside an MCP harness).
 - Any prior report on the same spec in `/Users/apple/Documents/palsync/reports/` or `/Users/apple/Documents/palsync/archives/`.
@@ -53,7 +53,7 @@ nothing to say, write "none" and explain why.
 5. **What worked well** — for balance and to protect features from being "fixed" away.
 6. **Run mechanics & PalSync efficiency** — evidence-only telemetry for the completed run:
    - PalSync version/commit used, when available.
-   - GOAL.md acceptance checks passed / failed / unverified.
+   - spec.json acceptance checks passed / failed / unverified.
    - Skill names actually loaded and extra references actually loaded, especially JIT references
      such as `pal-json.md`, `cpresource.md`, and verification references.
    - Tool friction: failed, duplicate/redundant, retried, or uninformative tool calls.

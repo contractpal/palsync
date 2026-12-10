@@ -173,11 +173,12 @@ test("switching a workspace's agent cleans the other agent's palsync files, keep
     fs.writeFileSync(path.join(ws, "CLAUDE.md"), "# My own notes\n", "utf8");
     await ci.inject(ws, { palName: "Demo", agent: "claude" });           // Claude first
     assert.ok(fs.existsSync(path.join(ws, ".claude/rules/palsync.md")), "claude doc written");
-    assert.ok(fs.existsSync(path.join(ws, ".claude/skills/pal-spec")), "claude skills written");
+    assert.ok(fs.existsSync(path.join(ws, ".claude/skills/pal-loop")), "claude skills written");
+    assert.ok(!fs.existsSync(path.join(ws, ".claude/skills/pal-spec")), "retired pal-spec is not injected");
 
     await ci.inject(ws, { palName: "Demo", agent: "pi" });               // switch to Pi
     assert.ok(!fs.existsSync(path.join(ws, ".claude/rules/palsync.md")), "owned doc removed on switch");
-    assert.ok(!fs.existsSync(path.join(ws, ".claude/skills/pal-spec")), "palsync claude skills pruned on switch");
+    assert.ok(!fs.existsSync(path.join(ws, ".claude/skills/pal-loop")), "palsync claude skills pruned on switch");
     assert.ok(!fs.existsSync(path.join(ws, ".claude")), "emptied .claude dir removed on switch");
     assert.ok(fs.existsSync(path.join(ws, "AGENTS.md")), "AGENTS.md written on switch");
     const claudeMd = fs.readFileSync(path.join(ws, "CLAUDE.md"), "utf8");
@@ -234,6 +235,8 @@ test("pruneSkills removes retired/owned skills, keeps user skills", async () => 
     await ci.inject(ws, { palName: "Demo", agent: "claude" });
     const skillsDir = path.join(ws, ".claude/skills");
     // simulate a retired skill from an older inject + a user-authored skill
+    // pal-spec is NOT here: it is pruned file-by-file on hash match (see the pal-spec test
+    // below), never by whole-dir delete, so a customized copy survives.
     const retired = ["design-core", "design-build", "design-system-init"];
     for (const name of retired) {
         fs.mkdirSync(path.join(skillsDir, name), { recursive: true });
@@ -253,6 +256,89 @@ test("pruneSkills removes retired/owned skills, keeps user skills", async () => 
     assert.ok(fs.existsSync(path.join(skillsDir, "shared/references/exercise-authoring.md")),
         "shared companion references survive with the kept skill set");
     fs.rmSync(ws, { recursive: true, force: true });
+});
+
+// pal-spec cleanup is hash-only (retiredSkillFiles.json), never a whole-dir delete: a shipped
+// copy is pruned on setup, but a file the user customized — and any user-added file beside it —
+// must survive. Uses the real retired list, so it needs the checked-in hashes, not fixtures.
+test("a shipped pal-spec copy is pruned on setup; a customized copy survives", async () => {
+    const retired = ci.RETIRED_SKILL_FILES["pal-spec/SKILL.md"];
+    assert.ok(Array.isArray(retired) && retired.length, "pal-spec/SKILL.md is in the retired list");
+
+    // Shipped bytes: the last committed pal-spec/SKILL.md, read by path from git history.
+    const repo = path.join(__dirname, "..");
+    const skillPath = "bundled-context/skills/pal-spec/SKILL.md";
+    const { execFileSync } = require("node:child_process");
+    const deletedIn = execFileSync("git", ["log", "-1", "--format=%H", "--diff-filter=D", "--", skillPath],
+        { cwd: repo, encoding: "utf8" }).trim();
+    assert.ok(deletedIn, "git history must show the pal-spec deletion");
+    const shippedBytes = execFileSync("git", ["show", deletedIn + "^:" + skillPath], { cwd: repo });
+
+    // Seed BEFORE inject: a shipped copy is pruned by inject itself (no direct prune call).
+    const ws = tmpWorkspace();
+    const specDir = path.join(ws, ".claude/skills/pal-spec");
+    fs.mkdirSync(specDir, { recursive: true });
+    fs.writeFileSync(path.join(specDir, "SKILL.md"), shippedBytes);
+    const result = await ci.inject(ws, { palName: "Demo", agent: "claude" });
+    assert.ok(result.prunedRetiredFiles.includes("pal-spec/SKILL.md"),
+        "shipped pal-spec copy is pruned by inject");
+    assert.ok(!fs.existsSync(path.join(specDir, "SKILL.md")), "shipped pal-spec file removed");
+    assert.ok(!fs.existsSync(specDir), "emptied pal-spec dir removed");
+    fs.rmSync(ws, { recursive: true, force: true });
+
+    // Customized bytes + a user-added extra file, seeded before inject: both survive inject.
+    const ws2 = tmpWorkspace();
+    const specDir2 = path.join(ws2, ".claude/skills/pal-spec");
+    fs.mkdirSync(specDir2, { recursive: true });
+    fs.writeFileSync(path.join(specDir2, "SKILL.md"), "# my customized pal-spec\n");
+    fs.writeFileSync(path.join(specDir2, "team-notes.md"), "team notes\n");
+    const result2 = await ci.inject(ws2, { palName: "Demo", agent: "claude" });
+    assert.ok(!result2.prunedRetiredFiles.includes("pal-spec/SKILL.md"),
+        "customized pal-spec copy is kept by inject");
+    assert.equal(fs.readFileSync(path.join(specDir2, "SKILL.md"), "utf8"),
+        "# my customized pal-spec\n");
+    assert.equal(fs.readFileSync(path.join(specDir2, "team-notes.md"), "utf8"), "team notes\n",
+        "user-added file beside pal-spec survives inject");
+    fs.rmSync(ws2, { recursive: true, force: true });
+});
+
+test("agent switch prunes shipped retired files in the inactive root; customized copies survive", async () => {
+    const retired = ci.RETIRED_SKILL_FILES["pal-spec/SKILL.md"];
+    assert.ok(Array.isArray(retired) && retired.length, "pal-spec/SKILL.md is in the retired list");
+    const repo = path.join(__dirname, "..");
+    const skillPath = "bundled-context/skills/pal-spec/SKILL.md";
+    const { execFileSync } = require("node:child_process");
+    const deletedIn = execFileSync("git", ["log", "-1", "--format=%H", "--diff-filter=D", "--", skillPath],
+        { cwd: repo, encoding: "utf8" }).trim();
+    assert.ok(deletedIn, "git history must show the pal-spec deletion");
+    const shippedBytes = execFileSync("git", ["show", deletedIn + "^:" + skillPath], { cwd: repo });
+
+    // Shipped copy in the INACTIVE root (.claude) while switching to Pi: pruned by hash.
+    const ws = tmpWorkspace();
+    const inactiveDir = path.join(ws, ".claude/skills/pal-spec");
+    fs.mkdirSync(inactiveDir, { recursive: true });
+    fs.writeFileSync(path.join(inactiveDir, "SKILL.md"), shippedBytes);
+    const result = await ci.inject(ws, { palName: "Demo", agent: "pi" });
+    assert.ok(result.prunedInactiveRetiredFiles.includes("pal-spec/SKILL.md"),
+        "shipped retired file in the inactive root is pruned on switch");
+    assert.ok(!fs.existsSync(path.join(inactiveDir, "SKILL.md")),
+        "shipped pal-spec file removed from the inactive root");
+    fs.rmSync(ws, { recursive: true, force: true });
+
+    // Customized copy + extra file in the inactive root: both survive the switch.
+    const ws2 = tmpWorkspace();
+    const inactiveDir2 = path.join(ws2, ".claude/skills/pal-spec");
+    fs.mkdirSync(inactiveDir2, { recursive: true });
+    fs.writeFileSync(path.join(inactiveDir2, "SKILL.md"), "# my customized pal-spec\n");
+    fs.writeFileSync(path.join(inactiveDir2, "team-notes.md"), "team notes\n");
+    const result2 = await ci.inject(ws2, { palName: "Demo", agent: "pi" });
+    assert.ok(!result2.prunedInactiveRetiredFiles.includes("pal-spec/SKILL.md"),
+        "customized retired file in the inactive root is kept on switch");
+    assert.equal(fs.readFileSync(path.join(inactiveDir2, "SKILL.md"), "utf8"),
+        "# my customized pal-spec\n");
+    assert.equal(fs.readFileSync(path.join(inactiveDir2, "team-notes.md"), "utf8"), "team notes\n",
+        "user-added file in the inactive root survives the switch");
+    fs.rmSync(ws2, { recursive: true, force: true });
 });
 
 test("OpenCode pal carries AGENTS.md + .agents skills + slash commands, MCP flavor", async () => {
@@ -325,8 +411,11 @@ test("every injected flavor routes sync details through pal_context", async () =
         assert.equal(doc.split("UI bar").length - 1, 1, "the UI skill route is not repeated in the sync section");
         assert.doesNotMatch(doc, /ui-quality\.md/, "the retired ui-quality reference is not injected");
         assert.match(doc, /\*\*Default: `pal-fix`, the direct method\*\*/, "direct method is the default route");
-        assert.match(doc, /`pal-spec` \(written GOAL\.md\) is optional/, "a written spec is opt-in");
-        assert.match(doc, /offer to push it — local-only changes are not a shipped Pal/);
+        assert.match(doc, /`pal-loop` \(written spec\.json\) is optional/, "a written spec is opt-in");
+        assert.match(doc, /Push is a verify step, never a separate approval/);
+        assert.match(doc, /push it with `pal_push` right away — do not ask first/);
+        assert.match(doc, /Local-only changes are not\s*\n?\s*a shipped Pal/);
+        assert.doesNotMatch(doc, /offer to push it/i, "push is never an offer-first step");
         assert.match(doc, /Verify in proportion to the change/);
         assert.match(doc, /PalSync: Standard checks · Final review: Ask/,
             "every flavor states the saved verification/review policy");
@@ -403,7 +492,7 @@ test("on-demand exercise guidance covers the delete-absent rule", async () => {
 
 test("on-demand shell rule allows every offline helper the skills require", () => {
     const doc = ci.syncDetails();
-    for (const helper of ["`palsync goal-lint`", "`completion check`", "`review brief`/`review check`",
+    for (const helper of ["`palsync spec lint`", "`completion check`", "`review brief`/`review check`",
         "`verify`", "`doctor`"]) {
         assert.ok(doc.includes(helper), "shell rule must allow " + helper);
     }

@@ -9,7 +9,7 @@ You are editing a **CloudPiston pal**, a proprietary server-side Java/JavaScript
 3. **Scope** — state the done-when checks (`pal-fix`); confirm first only for schema, destructive, or permission changes.
 4. **Edit** — the smallest diff that meets the checks.
 5. **Check** — the post-write hook lints each file you write; fix what it reports.
-6. **Push** — `pal_push` after each working slice, not only at the end. It is the full validation gate and the server save, and runtime tools see only the pushed version. Push policy `checkpoint` → ask first.
+6. **Push** — `pal_push` after each working slice, not only at the end. It is the full validation gate and the server save, and runtime tools see only the pushed version. Push is a verify step, never a separate approval → do not ask first.
 7. **Verify** — prove each done-when check on the pushed version with a tool; the push result's `Verify next` line names the checks (`shared/references/verification.md`). Failed → back to step 4.
 
 ## Route before you edit
@@ -17,8 +17,8 @@ You are editing a **CloudPiston pal**, a proprietary server-side Java/JavaScript
 Load every skill the task touches.
 
 - **Default: `pal-fix`, the direct method** — bug fixes, enhancements, new pages, fields, and workflows in an existing pal. Inspect the area you are about to touch just in time; there is no mapping phase.
-- `pal-spec` (written GOAL.md) is optional: use it only when the user asks for a spec or plan, for a new pal from scratch, for work that will span sessions, or when several business decisions are still open.
-- Approved `GOAL.md` to build → `pal-loop`; independent review of a GOAL.md build → `pal-review`.
+- `pal-loop` (written spec.json) is optional: use it only when the user asks for a spec or plan, for a new pal from scratch, for work that will span sessions, or when several business decisions are still open.
+- Approved `spec.json` to build (or resume) → `pal-loop`; independent review of a spec.json build → `pal-review`.
 - Markup/browser UI → `palbuilder-frontend` (its CSS rule and UI bar); workflow code → `palbuilder-workflow`; data/datasets → `palbuilder-data`.
 - Browser scripts (`scripts/*.js`, page `<script type="module">`) → `palbuilder-browser-js` with `palbuilder-frontend`.
 - Mockup or design image to build/match → `ui-replicate` with `palbuilder-frontend`.

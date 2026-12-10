@@ -85,5 +85,5 @@ the pal only consumes.
 
 ## Warnings
 
-Fix warnings, or record under `## Notes` in GOAL.md why each one is safe;
+Fix warnings, or record in spec.json `notes` why each one is safe;
 warnings may push but are never silently ignored. Errors cannot be waived.

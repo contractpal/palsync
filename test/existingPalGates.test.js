@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 
 const SKILLS = path.join(__dirname, "..", "bundled-context", "skills");
+const { lintSpec } = require("../src/core/spec");
 const palFix = fs.readFileSync(path.join(SKILLS, "pal-fix", "SKILL.md"), "utf8");
 const palLoop = fs.readFileSync(path.join(SKILLS, "pal-loop", "SKILL.md"), "utf8");
 const palReview = fs.readFileSync(path.join(SKILLS, "pal-review", "SKILL.md"), "utf8");
@@ -16,14 +17,13 @@ const data = fs.readFileSync(path.join(SKILLS, "palbuilder-data", "SKILL.md"), "
 const datasets = fs.readFileSync(path.join(SKILLS, "palbuilder-data", "references", "datasets.md"), "utf8");
 const frontend = fs.readFileSync(path.join(SKILLS, "palbuilder-frontend", "SKILL.md"), "utf8");
 const exerciseAuthoring = fs.readFileSync(path.join(SKILLS, "shared", "references", "exercise-authoring.md"), "utf8");
-const palSpec = fs.readFileSync(path.join(SKILLS, "pal-spec", "SKILL.md"), "utf8");
 // The contract plus its path-scoped code rule (loaded whenever pal code is touched).
 const routing = ["CLAUDE.md", "rules/code.md"]
     .map(f => fs.readFileSync(path.join(__dirname, "..", "bundled-context", f), "utf8")).join("\n");
 const verifyMechanics = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "verify-mechanics.md"), "utf8");
 const verificationPolicy = fs.readFileSync(path.join(SKILLS, "shared", "references", "verification.md"), "utf8");
 const execute = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "execute.md"), "utf8");
-const specReview = fs.readFileSync(path.join(SKILLS, "pal-spec", "references", "spec-review.md"), "utf8");
+const specReview = fs.readFileSync(path.join(SKILLS, "pal-loop", "references", "spec-review.md"), "utf8");
 
 test("pal-fix proves the fix proportionally instead of running the whole ladder", () => {
     assert.match(palFix, /Verification is proportional, not optional/, "pal-fix defers to the policy");
@@ -41,68 +41,124 @@ test("pal-fix proves the fix proportionally instead of running the whole ladder"
         "size alone does not escalate: risky direct changes confirm first");
 });
 
-test("the direct method is the default; a written GOAL.md is opt-in", () => {
+test("the direct method is the default; a written spec.json is opt-in", () => {
     assert.match(palFix, /^description: "Default for any change to an existing pal/m,
         "pal-fix's description routes ordinary work to it");
-    assert.match(palFix, /## Use pal-spec instead only when/);
-    assert.match(palFix, /user asks for a spec, plan, or GOAL\.md/);
+    assert.match(palFix, /## Use pal-loop instead only when/);
+    assert.match(palFix, /user asks for a spec, plan, or a written contract/);
     assert.match(palFix, /State the done-when checks/, "direct work still states checks before building");
     assert.match(palFix, /Confirm first, in one short message/, "schema/destructive/permission changes confirm once");
-    assert.match(palSpec, /^description: "Optional\./m, "pal-spec is opt-in");
-    assert.match(palSpec, /send one proposal the user can correct/, "no long interview");
-    assert.match(palSpec, /5\. Done when:/, "the proposal carries the check sentences");
+    assert.match(palLoop, /^description: "Use for large or long autonomous Pal builds/m,
+        "pal-loop takes the spec triggers");
+    assert.match(palLoop, /'spec out', 'plan this pal', 'interview me'/, "pal-loop owns the spec triggers");
+    assert.match(palLoop, /one message/, "no long interview: pal-loop sends one proposal");
+    assert.match(palLoop, /5\. Chunks:/, "the proposal carries the chunk list with check sentences");
+    assert.ok(!fs.existsSync(path.join(SKILLS, "pal-spec")), "pal-spec must not ship as its own skill");
 });
 
 test("pal-init is gone from the bundled lifecycle", () => {
     assert.ok(!fs.existsSync(path.join(SKILLS, "pal-init")), "the pal-init skill must not ship");
-    for (const [label, text] of [["pal-fix", palFix], ["pal-loop", palLoop], ["pal-spec", palSpec], ["routing contract", routing]]) {
+    for (const [label, text] of [["pal-fix", palFix], ["pal-loop", palLoop], ["routing contract", routing]]) {
         assert.doesNotMatch(text, /pal-init/, label + " must not route work through pal-init");
     }
-    assert.doesNotMatch(palSpec, /MAP\.md/, "existing-pal specs must not require or generate a MAP.md");
+    assert.doesNotMatch(palLoop, /MAP\.md/, "existing-pal specs must not require or generate a MAP.md");
 });
 
-test("GOAL mode replaces the task table in every active lifecycle skill", () => {
-    for (const [label, text] of [["pal-loop", palLoop], ["pal-spec", palSpec], ["pal-review", palReview], ["routing", routing]]) {
+test("spec.json mode replaces the task table in every active lifecycle skill", () => {
+    for (const [label, text] of [["pal-loop", palLoop], ["pal-review", palReview], ["routing", routing]]) {
         assert.doesNotMatch(text, /EXECUTION\.md|SPEC\.md|palsync task|session-summary|spec-lint|specLint/,
             label + " must not reference the retired task/spec machinery");
     }
-    assert.match(palSpec, /^## 2\. Write GOAL\.md/m);
-    assert.match(palSpec, /^## Acceptance checks/m);
-    assert.match(palSpec, /^## Fixed contracts/m);
-    assert.match(palSpec, /^## Non-goals/m);
-    assert.match(palSpec, /keep the headings exact/i);
-    assert.match(palSpec, /`pal_goal_lint`/);
-    assert.match(palSpec, /status: draft/);
-    assert.match(palSpec, /script-verified/);
-    assert.match(palSpec, /review-only/);
+    assert.match(palLoop, /^### 4\. Write spec\.json/m);
+    assert.match(palLoop, /"version": 1/);
+    assert.match(palLoop, /"chunks":/);
+    assert.match(palLoop, /"approvedRisks":/);
+    assert.match(palLoop, /"nonGoals":/);
+    assert.match(palLoop, /`pal_spec_lint`/);
+    assert.match(palLoop, /"status": "draft"/);
+    assert.match(palLoop, /script-verified/);
+    assert.match(palLoop, /review-only/);
+    assert.match(palLoop, /1–5 checks per chunk/);
 });
 
-test("pal-spec reviews checks in a fresh context before the user approves", () => {
-    assert.match(palSpec, /#####? 3\. Check review \(gate\)|## 3\. Check review/i);
-    assert.match(palSpec, /references\/spec-review\.md/);
-    assert.match(palSpec, /fresh-context review/);
-    assert.match(palSpec, /When the user approves, set `status: approved`/);
-    assert.match(palSpec, /approval is the contract/);
-    assert.match(palSpec, /Never weaken or delete a check to finish/);
+test("pal-loop reviews checks in a fresh context before the user approves", () => {
+    assert.match(palLoop, /#####? 5\. Check review, then approval \(gate\)|## 5\. Check review/i);
+    assert.match(palLoop, /references\/spec-review\.md/);
+    assert.match(palLoop, /fresh-context review/);
+    assert.match(palLoop, /When the user approves and wants the build,/);
+    assert.match(palLoop, /keep `status: "draft"`, add a `notes` entry/);
+    assert.match(palLoop, /Approved by the user on <date>; build not started/);
+    assert.match(palLoop, /A \*\*draft\*\* spec whose `notes` say build not started/);
+    assert.match(palLoop, /ask whether to build now; on\s*\n?\s*yes set `status: approved`, commit, and go to step 6/);
+    assert.match(palLoop, /approval is the contract/);
+    assert.match(palLoop, /Never weaken a check to pass/);
+    assert.match(palLoop, /Never weaken or delete a check, or write a blocker, to finish faster/);
     assert.match(specReview, /Review the acceptance checks of a PalBuilder pal/);
-    assert.match(specReview, /GOAL\.md/);
+    assert.match(specReview, /spec\.json/);
     assert.match(specReview, /Do not edit files/);
-    assert.match(specReview, /`pal_goal_lint`/);
+    assert.match(specReview, /`pal_spec_lint`/);
 });
 
 test("pal-loop builds with one writer, verifies in a fresh context, and stops after three rounds", () => {
-    assert.match(palLoop, /approved \*\*GOAL\.md\*\* is the contract/);
+    assert.match(palLoop, /approved `spec\.json` is the contract/);
     assert.match(palLoop, /One writer\s+at a time in a checkout/);
     assert.match(palLoop, /Reuse the \*\*same builder\*\* for fixes/);
     assert.match(palLoop, /\*\*new\*\* subagent with no conversation history/);
     assert.match(palLoop, /After \*\*three\*\* verify rounds/);
-    assert.match(palLoop, /## Blockers/);
+    assert.match(palLoop, /"blockers"/);
     assert.match(palLoop, /Never weaken a check to pass/);
     assert.match(palLoop, /Runtime tools verify the pushed version: push before runtime checks/);
-    assert.match(palLoop, /off\*\* → finish; \*\*ask\*\* → offer a final review; \*\*auto\*\* → run one/);
+    assert.match(palLoop, /off\*\* → no review; \*\*ask\*\* → offer a final review;/);
+    assert.match(palLoop, /\*\*auto\*\* → the review above\./);
     assert.match(palLoop, /palsync completion check/);
     assert.match(palLoop, /Never stash, reset, or discard uncommitted work/,
-        "pal-loop must commit a fresh pal-spec approval, never stash it");
+        "pal-loop must commit a fresh spec approval, never stash it");
+    assert.match(palLoop, /if the user asked only for\s*\n?\s*the spec or plan, not the build/,
+        "a spec-only request keeps the spec draft instead of building");
+    assert.match(palLoop, /keep `status: "draft"`, add a `notes` entry/,
+        "spec-only runs record approval without approving the spec");
+    assert.match(palLoop, /`approvedRisks` never replaces an operation's own confirmation gate/,
+        "approved risks never bypass a typed confirmation gate");
+    assert.match(palLoop, /never supply the phrase\s*\n?\s*yourself/,
+        "the agent never supplies a confirmation phrase itself");
+    assert.match(palLoop, /runs `pal_sync_datasets` with an explicit\s*\n?\s*`datasets` list of only the changed datasets the spec authorizes/,
+        "builder syncs only the authorized changed datasets by explicit list");
+    assert.match(palLoop, /skips blocked and\s*\n?\s*dependent-blocked checks/,
+        "the final verifier skips blocked and dependent-blocked checks");
+    assert.match(palLoop, /given only spec\.json, the\s*\n?\s*blocker list/,
+        "verifier brief includes the blocker list");
+    assert.match(palLoop, /return BLOCKED for those and do not send\s*\n?\s*them back to the builder/,
+        "verifier returns BLOCKED for blocked checks");
+    assert.match(palLoop, /return PASS\/FAIL\/BLOCKED per check/,
+        "verifier result values include BLOCKED");
+    assert.match(palLoop, /returns `REVIEW_FAILED` until a fresh PASS\s*\n?\s*review exists/,
+        "auto review gates completion until a fresh PASS exists");
+    assert.match(palLoop, /Run `palsync completion check` first\./,
+        "step 9 runs the completion check first");
+    assert.match(palLoop, /if it returns `REVIEW_FAILED`,\s*\n?\s*run one fresh-context `pal-review`/,
+        "REVIEW_FAILED under auto triggers the fresh review");
+    assert.match(palLoop, /then re-run `palsync completion check`\./,
+        "completion check is re-run after the auto review");
+});
+
+test("the pal-loop sample spec.json passes lintSpec with no errors", () => {
+    const match = palLoop.match(/```json\n([\s\S]*?)\n```/);
+    assert.ok(match, "pal-loop must carry a JSON sample spec");
+    const findings = lintSpec(match[1]);
+    const errors = findings.filter(f => f.severity === "error");
+    assert.deepEqual(errors, [], "sample spec must lint clean: " + JSON.stringify(errors));
+    const parsed = JSON.parse(match[1]);
+    const a1 = parsed.chunks[0].checks.find(c => c.id === "A1");
+    assert.ok(a1.script.steps.length > 0, "sample A1 script must be runnable, not empty");
+    assert.match(JSON.stringify(a1.script), /Open/, "sample script asserts the sentence end state");
+    // `within` scopes the click target (exercise.js), so the sample opens the run-specific
+    // request by its unique email and asserts Open in that request's own view.
+    const last = a1.script.steps[a1.script.steps.length - 1];
+    assert.equal(last.click, "request-{{runId}}@example.com",
+        "sample A1 opens the run-specific request");
+    assert.ok(last.expect.includes("Open"), "the opened request shows Open");
+    assert.ok(a1.script.steps.every(step => !step.within || step.click),
+        "every within scopes a click");
 });
 
 test("pal-loop loads execution and verification mechanics on demand", () => {
@@ -113,21 +169,22 @@ test("pal-loop loads execution and verification mechanics on demand", () => {
         /Multi-block edit re-read/]) {
         assert.match(execute, pattern);
     }
-    assert.match(execute, /Copy: the words in `## Fixed contracts`/);
+    assert.match(execute, /Copy: the words in `contracts`/);
     for (const pattern of [/Push \/ validate/, /WEB page checks/, /Screenshots/, /Exercises/, /Warnings/]) {
         assert.match(verifyMechanics, pattern);
     }
     assert.match(verifyMechanics, /to check is decided in/, "mechanics must not restate the policy");
     assert.match(verifyMechanics, /console-chrome-exception\.md/);
     assert.match(verificationPolicy, /do not call `pal_test` first/);
-    assert.match(verificationPolicy, /With a GOAL\.md, the work is complete when every scripted acceptance check passes/);
+    assert.match(verificationPolicy, /With a spec\.json, the work is complete when every scripted acceptance check passes/);
 });
 
 test("review runs once at the end and never mid-build", () => {
     assert.match(palReview, /thorough \*\*final\*\* review[\s\S]*user requests it[\s\S]*Automatic/,
         "pal-review must identify itself as an optional or Automatic final review");
     assert.match(palReview, /never mid-build/);
-    assert.match(palLoop, /### 6\. Done[\s\S]*follow\s+the `review` setting/);
+    assert.match(palLoop, /### 9\. Done[\s\S]*Run `palsync completion check` first\./);
+    assert.match(palLoop, /### 9\. Done[\s\S]*The `review` setting still applies/);
     for (const [label, text] of [["pal-loop", palLoop], ["routing", routing], ["verification policy", verificationPolicy]]) {
         assert.doesNotMatch(text, /review cadence|each-task|every-N|mandatory review|final reviewer/i,
             label + " must not revive the old review schedule");
@@ -166,7 +223,7 @@ test("pal-loop retains structural-safety and verification invariants", () => {
     assert.match(palFix, /silent for new files/i, "impact analysis is silent for new files");
     assert.match(palLoop, /Review its diff yourself \(`git\s+diff`\)/);
     assert.match(palLoop, /A claim without tool evidence is not a pass/);
-    assert.match(palLoop, /Never create or alter a dataset the goal says the pal only consumes/);
+    assert.match(palLoop, /Never create or alter a dataset the spec says the pal only consumes/);
     assert.match(palLoop, /Never invent\s+PalBuilder syntax from generic web knowledge/);
 });
 
@@ -201,16 +258,16 @@ test("code-care wording stays pinned: prefactor question, advisory code health, 
 });
 
 test("planning separates product authority from implementation; small enhancements stay lightweight", () => {
-    assert.match(palSpec, /Ask about business policy; decide engineering defaults/);
-    assert.match(palSpec, /HERE'S WHAT I'LL BUILD[\s\S]*I need your answer on/, "LOCK is a plain-English summary");
-    assert.match(palSpec, /no dataset, workflow, or\s+file names/i);
-    assert.match(palSpec, /change to a check sentence, the outcome, or a fixed contract is the user's/i);
-    assert.match(palLoop, /Never change a check sentence, the outcome, or a fixed contract/);
-    assert.match(palLoop, /Never edit a check sentence, the outcome, or a fixed contract without the user/);
+    assert.match(palLoop, /Ask about business policy; decide engineering defaults/);
+    assert.match(palLoop, /HERE'S WHAT I'LL BUILD[\s\S]*I need your answer on/, "the proposal is a plain-English summary");
+    assert.match(palLoop, /no dataset, workflow, or file\s+names/i);
+    assert.match(palLoop, /change a check sentence, the outcome, a fixed contract, or `approvedRisks` without the\s+user/i);
+    assert.match(palLoop, /Never change a check sentence, the outcome, a fixed contract/);
+    assert.match(palLoop, /Never edit a check sentence, the outcome, a fixed contract, or `approvedRisks` without the user/);
     assert.match(execute, /Prefactor when the structure fights the change[\s\S]*Never refactor unrelated code/);
     assert.match(execute, /reread your diff[\s\S]*not a separate review/);
     assert.match(routing, /Comments say \*why\*, not \*what\*[\s\S]*1–2 lines/, "one comment rule, loaded with pal code");
-    for (const [label, text] of [["pal-loop", palLoop], ["pal-fix", palFix], ["pal-spec", palSpec], ["execute", execute]]) {
+    for (const [label, text] of [["pal-loop", palLoop], ["pal-fix", palFix], ["execute", execute]]) {
         assert.doesNotMatch(text, /Comments say/, label + " must not duplicate the comment rule");
     }
 });

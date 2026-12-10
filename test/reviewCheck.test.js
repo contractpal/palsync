@@ -178,9 +178,9 @@ test("bias-capped PASS is detected under a decorated heading verdict", () => {
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("freshness ignores telemetry but tracks sync, goal, and tool evidence", () => {
-    for (const source of [usage.TOOL_EVIDENCE_FILE, ".palsync.json", "GOAL.md"]) {
-        const ws = evidenceWorkspace({ entries: [{ tool: "pal_exercise" }], files: source === "GOAL.md" ? { "GOAL.md": "# GOAL — demo\n\nstatus: approved\n" } : {} });
+test("freshness ignores telemetry but tracks sync, spec, and tool evidence", () => {
+    for (const source of [usage.TOOL_EVIDENCE_FILE, ".palsync.json", "spec.json"]) {
+        const ws = evidenceWorkspace({ entries: [{ tool: "pal_exercise" }], files: source === "spec.json" ? { "spec.json": "{\"version\":1}\n" } : {} });
         if (source === usage.TOOL_EVIDENCE_FILE) appendEvidence(ws);
         const later = new Date(Date.now() + 2000);
         fs.utimesSync(path.join(ws, source), later, later);
@@ -270,32 +270,32 @@ test("review completion gate is identical across claude-code, pi, and opencode",
 });
 
 test("review brief and check agree while CLI-only evidence never renders N/0", () => {
-    const goalDoc = `# GOAL — demo
-
-status: approved
-
-## Outcome
-Ship it.
-
-## Acceptance checks
-
-### A1 — Create a request
-A request is created.
-
-\`\`\`json
-{ "workflow": "console", "steps": [ { "click": "New request", "expect": ["Request saved"] } ] }
-\`\`\`
-
-### A2 — Looks professional
-A human judges the screen professional.
-`;
+    const specDoc = JSON.stringify({
+        version: 1,
+        status: "approved",
+        outcome: "Ship it.",
+        approvedRisks: [],
+        contracts: [],
+        constraints: [],
+        nonGoals: [],
+        chunks: [{
+            id: "C1", title: "Create requests", dependsOn: [],
+            checks: [
+                { id: "A1", sentence: "A request is created.",
+                    script: { workflow: "console", steps: [{ click: "New request", expect: ["Request saved"] }] } },
+                { id: "A2", sentence: "A human judges the screen professional." }
+            ]
+        }],
+        blockers: [],
+        notes: []
+    }, null, 2) + "\n";
     const ws = evidenceWorkspace({
         entries: [
             { tool: "pal_exercise", runId: "one" },
             { tool: "pal_exercise", runId: "two" },
             { tool: "pal_push" }
         ],
-        files: { "GOAL.md": goalDoc },
+        files: { "spec.json": specDoc },
         usageLedger: { tools: {
             pal_exercise: { calls: 0 }, pal_push: { calls: 0 }, pal_test: { calls: 2 }
         } }
@@ -330,9 +330,9 @@ session cost sidecar: available
   build: in=10 cached=2 out=3 cost=0.0100 USD
   review: in=4 cached=0 out=1 cost=0.0200 USD
   other: not available
-GOAL.md checks: 1 scripted (0 verified), 1 review-only
+spec.json checks: 1 scripted (0 verified), 1 review-only, 0 blocked
 NO EVIDENCE — open source only for these:
-- GOAL.md outcome and acceptance checks not represented by the tool and check tallies above
+- spec.json outcome and acceptance checks not represented by the tool and check tallies above
 - action-to-workflow-to-data traces not proven by a named exercise result
 - implementation constraints and workflow-payload-to-fragment contracts`);
     assert.doesNotMatch(output, /\b\d+\/0\b/);
@@ -349,7 +349,7 @@ test("review brief reports evidence and usage sidecars independently", async () 
     assert.match(output, /MCP usage sidecar: not available/);
     assert.match(output, /pal_exercise: not available/);
     assert.match(output, /session cost sidecar: not available/);
-    assert.match(output, /GOAL\.md checks: not available \(no GOAL\.md\)/);
+    assert.match(output, /spec\.json checks: not available \(no spec\.json\)/);
 
     const oldLog = console.log;
     const logged = [];

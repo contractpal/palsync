@@ -9,7 +9,7 @@ const {
     USAGE_FILE, TOOL_EVIDENCE_FILE, readSessionCost, phaseTotals,
     readToolEvidence, filterToolEvidence
 } = require("./usage");
-const goal = require("./goal");
+const spec = require("./spec");
 const { diffWorkspace } = require("./localDrift");
 const { FILENAME: PALSYNC_FILE } = require("./palsyncfile");
 const { findDuplicateSpans } = require("./duplicates");
@@ -208,7 +208,7 @@ function checkWorkspace(workspaceDir) {
         sourceDigest: record && record.localHash
     }), { reviewPath });
     const reviewMtimeMs = mtimeMs(reviewPath);
-    const freshnessSources = [PALSYNC_FILE, TOOL_EVIDENCE_FILE, "GOAL.md"]
+    const freshnessSources = [PALSYNC_FILE, TOOL_EVIDENCE_FILE, spec.SPEC_FILE]
         .map(file => ({ file, mtimeMs: mtimeMs(path.join(workspaceDir, file)) }))
         .filter(source => source.mtimeMs !== null);
     const newestEvidence = freshnessSources.reduce((latest, source) =>
@@ -305,17 +305,22 @@ function toolCalls(ledger, name) {
     return tool && Number.isFinite(Number(tool.calls)) ? Number(tool.calls) : 0;
 }
 
-function goalEvidence(workspaceDir) {
-    const parsed = goal.readGoal(workspaceDir);
-    if (!parsed) return { available: false, detail: "no GOAL.md" };
+function specEvidence(workspaceDir) {
+    const parsed = spec.readSpec(workspaceDir);
+    if (!parsed) return { available: false, detail: "no spec.json" };
     if (!parsed.ok) return { available: false, detail: "malformed (" + (parsed.error || "it could not be parsed") + ")" };
-    const checks = goal.checkEvidence(workspaceDir, parsed);
+    const record = readJson(path.join(workspaceDir, PALSYNC_FILE));
+    const checks = spec.checkEvidence(parsed, record, readToolEvidence(workspaceDir));
     const scripted = checks.filter(check => check.scripted).length;
+    const blockedList = checks.filter(check => check.blocked);
     return {
         available: true,
         total: checks.length,
+        scriptedTotal: checks.length,
         scripted,
         verified: checks.filter(check => check.verified).length,
+        blocked: blockedList.length,
+        blockedScripted: blockedList.filter(check => check.scripted).length,
         reviewOnly: checks.length - scripted,
         checks
     };
@@ -345,7 +350,7 @@ function buildReviewBrief(workspaceDir) {
         usageAvailable: usage !== null,
         tools: Object.fromEntries(REVIEW_TOOLS.map(name => [name, toolCalls(usage, name)])),
         cost: cost ? Object.assign({ available: true, entries: cost.entries }, phaseTotals(cost.entries)) : { available: false },
-        goal: goalEvidence(workspaceDir)
+        spec: specEvidence(workspaceDir)
     };
 }
 
@@ -408,12 +413,12 @@ function formatReviewBrief(brief) {
         lines.push("  review: not available");
         lines.push("  other: not available");
     }
-    lines.push(brief.goal.available
-        ? "GOAL.md checks: " + brief.goal.scripted + " scripted (" + brief.goal.verified + " verified), " +
-            brief.goal.reviewOnly + " review-only"
-        : "GOAL.md checks: not available (" + brief.goal.detail + ")");
+    lines.push(brief.spec.available
+        ? "spec.json checks: " + brief.spec.scripted + " scripted (" + brief.spec.verified + " verified), " +
+            brief.spec.reviewOnly + " review-only, " + brief.spec.blocked + " blocked"
+        : "spec.json checks: not available (" + brief.spec.detail + ")");
     lines.push("NO EVIDENCE — open source only for these:");
-    lines.push("- GOAL.md outcome and acceptance checks not represented by the tool and check tallies above");
+    lines.push("- spec.json outcome and acceptance checks not represented by the tool and check tallies above");
     lines.push("- action-to-workflow-to-data traces not proven by a named exercise result");
     lines.push("- implementation constraints and workflow-payload-to-fragment contracts");
     return lines.join("\n");

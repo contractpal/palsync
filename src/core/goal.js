@@ -1,25 +1,14 @@
 "use strict";
-// GOAL.md: the user-approved goal contract for goal-driven builds. A build that has GOAL.md is
-// gated on passing, script-tagged pal_exercise evidence for the CURRENT pushed version. This
-// module only parses/lints; completionGate applies the gate and src/mcp/tools.js resolves
-// `pal_exercise {check}` against a check's script.
-const crypto = require("crypto");
+// GOAL.md parsing, kept only for `palsync spec migrate` (specMigrate.js) and the completion
+// gate's NEEDS_MIGRATION probe (an approved GOAL.md without spec.json). Every other consumer
+// reads spec.json (spec.js): completionGate, pal_exercise {check}, and reviewCheck switched in
+// ticket 03, so lintGoal/checkEvidence/readRecord left with them.
 const fs = require("fs");
 const path = require("path");
-const { stableStringify } = require("./stableStringify");
-const { validateSteps, validateInitial, lintSteps } = require("./exercise");
-const { readToolEvidence, filterToolEvidence } = require("./usage");
-const { FILENAME: PALSYNC_FILE } = require("./palsyncfile");
+// Shared with spec.js: one digest implementation keeps GOAL.md evidence valid after migration.
+const { CHECK_ID, parseScript, digestScript } = require("./spec");
 
 const GOAL_FILE = "GOAL.md";
-const CHECK_ID = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
-const SCRIPT_KEYS = new Set(["steps", "workflow", "initial", "viewport", "browser"]);
-const SCRIPT_WORKFLOWS = ["console", "web", "transaction"];
-const SCRIPT_VIEWPORTS = ["desktop", "mobile"];
-
-function digestScript(script) {
-    return crypto.createHash("sha256").update(stableStringify(script)).digest("hex");
-}
 
 function parseCheckHeading(line) {
     const raw = line.replace(/^###\s+/, "").trim();
@@ -27,32 +16,6 @@ function parseCheckHeading(line) {
     if (!match) match = raw.match(/^(\S+)\s+-\s+(.*)$/);
     if (!match) match = raw.match(/^([A-Za-z][A-Za-z0-9_-]{0,31}?)-(.*)$/);
     return match ? { id: match[1].trim(), title: match[2].trim() } : { id: raw, title: "" };
-}
-
-function parseScript(raw) {
-    let value;
-    try { value = JSON.parse(raw); }
-    catch (e) { return { script: null, scriptError: "invalid JSON: " + (e && e.message ? e.message : e) }; }
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-        return { script: null, scriptError: "the script must be a JSON object with steps" };
-    }
-    const unknown = Object.keys(value).filter(key => !SCRIPT_KEYS.has(key));
-    if (unknown.length) return { script: null, scriptError: "unknown key(s): " + unknown.join(", ") };
-    if (!Array.isArray(value.steps) || value.steps.length === 0) {
-        return { script: null, scriptError: "steps must be a non-empty array" };
-    }
-    const problems = validateSteps(value.steps).concat(validateInitial(value.initial, value.steps));
-    if (value.workflow !== undefined && !SCRIPT_WORKFLOWS.includes(value.workflow)) {
-        problems.push("workflow must be console, web, or transaction");
-    }
-    if (value.viewport !== undefined && !SCRIPT_VIEWPORTS.includes(value.viewport)) {
-        problems.push("viewport must be desktop or mobile");
-    }
-    if (value.browser !== undefined && typeof value.browser !== "boolean") {
-        problems.push("browser must be true or false");
-    }
-    if (problems.length) return { script: null, scriptError: problems.join("; ") };
-    return { script: value, scriptError: null, scriptDigest: digestScript(value) };
 }
 
 function parseGoal(text) {
@@ -177,65 +140,4 @@ function readGoal(workspaceDir) {
     return Object.assign(parseGoal(text), { path: file });
 }
 
-function readRecord(workspaceDir) {
-    try { return JSON.parse(fs.readFileSync(path.join(workspaceDir, PALSYNC_FILE), "utf8")); }
-    catch (e) { return null; }
-}
-
-// Per-check completion state shared by the gate and the review brief. A scripted check verifies
-// only when a successful pal_exercise row for the CURRENT pushed source carries its exact script
-// digest; a blocked check hands off instead of verifying.
-function checkEvidence(workspaceDir, parsed) {
-    const record = readRecord(workspaceDir);
-    const entries = filterToolEvidence(readToolEvidence(workspaceDir), "pal_exercise",
-        record && record.palGuid, record && record.lastModifiedDate, record && record.localHash);
-    return parsed.checks.map(check => {
-        const scripted = !!check.script;
-        const blocked = Object.prototype.hasOwnProperty.call(parsed.blockers, check.id);
-        const verified = scripted && !blocked &&
-            entries.some(entry => entry.check === check.id && entry.scriptDigest === check.scriptDigest);
-        return { id: check.id, scripted, verified, blocked };
-    });
-}
-
-function lintGoal(text) {
-    const parsed = parseGoal(text);
-    const findings = [];
-    for (const error of parsed.errors) findings.push({ severity: "error", check: null, message: error });
-    if (parsed.status && parsed.status !== "approved") {
-        findings.push({ severity: "warn", check: null,
-            message: "status is " + parsed.status + "; approval is required before the build can complete." });
-    }
-    if (!parsed.checks.length) {
-        findings.push({ severity: "error", check: null, message: "GOAL.md has no acceptance checks under ## Acceptance checks." });
-    }
-    let scripted = 0;
-    for (const check of parsed.checks) {
-        if (check.scriptError) {
-            findings.push({ severity: "error", check: check.id, message: "invalid exercise script: " + check.scriptError });
-            continue;
-        }
-        if (!check.script) continue;
-        scripted++;
-        const lint = lintSteps(check.script.steps);
-        for (const error of lint.errors) findings.push({ severity: "error", check: check.id, message: error });
-        for (const warning of lint.warnings) findings.push({ severity: "warn", check: check.id, message: warning });
-    }
-    if (parsed.checks.length && !scripted) {
-        findings.push({ severity: "warn", check: null,
-            message: "no check is script-verified; the completion gate cannot verify anything" });
-    }
-    return findings;
-}
-
-function formatGoalLint(findings) {
-    const errors = findings.filter(finding => finding.severity === "error").length;
-    const warnings = findings.filter(finding => finding.severity === "warn").length;
-    const lines = ["GOAL LINT: " + errors + " error, " + warnings + " warn" + (findings.length ? "." : " — clean.")];
-    for (const finding of findings) {
-        lines.push("[" + finding.severity + "] " + (finding.check || "GOAL.md") + ": " + finding.message);
-    }
-    return lines.join("\n");
-}
-
-module.exports = { GOAL_FILE, parseGoal, readGoal, readRecord, checkEvidence, lintGoal, formatGoalLint, digestScript };
+module.exports = { GOAL_FILE, parseGoal, readGoal, digestScript };

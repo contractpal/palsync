@@ -11,7 +11,7 @@ const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { InMemoryTransport } = require("@modelcontextprotocol/sdk/inMemory.js");
 const { tmpWorkspace } = require("./helpers");
 const usage = require("../src/core/usage");
-const { runExercise, exerciseByBrowser, validateSteps, lintSteps, checkStep, checkBrowserStep, stepLabel, needsBrowser, formatExercise, applyRunId, resolveClickTarget, browserFailureMessage, redactStepValues, redactSecretForms, BROWSER_EVENTS_CAP, MAX_STEPS } = require("../src/core/exercise");
+const { runExercise, exerciseByBrowser, validateSteps, validateInitial, lintSteps, checkStep, checkBrowserStep, stepLabel, needsBrowser, formatExercise, applyRunId, resolveClickTarget, browserFailureMessage, redactStepValues, redactSecretForms, BROWSER_EVENTS_CAP, MAX_STEPS } = require("../src/core/exercise");
 const { waitForRenderablePage } = require("../src/core/browser");
 
 function loadStubbedTools({ exerciseResult, pushResult, screenshotResult, workHistoryModule } = {}) {
@@ -30,7 +30,12 @@ function loadStubbedTools({ exerciseResult, pushResult, screenshotResult, workHi
         // tools.js also imports these for failure-artifact persistence; keep them real.
         applyRunId,
         redactStepValues,
-        redactSecretForms
+        redactSecretForms,
+        // spec.js imports step validation from this module; keep the real validators so
+        // pal_exercise {check} resolution works under the stub.
+        validateSteps,
+        validateInitial,
+        lintSteps
     } };
     require.cache[pushPath] = { id: pushPath, filename: pushPath, loaded: true, exports: {
         push: async (session, record) => {
@@ -1602,4 +1607,48 @@ test("a valid workspace upload passes preflight and reaches the browser path", (
     assert.equal(needsBrowser([{ upload: "fixtures/logo.png" }]), true);
     assert.deepEqual(validateSteps([{ upload: "  " }]).filter(e => /upload must be/.test(e)).length, 1);
     assert.deepEqual(validateSteps([{ upload: "fixtures/logo.png" }]), []);
+});
+
+test("pal_exercise {check} receipt satisfies the completion gate", async () => {
+    const completionGate = require("../src/core/completionGate");
+    const { parseSpec } = require("../src/core/spec");
+    const specDoc = JSON.stringify({
+        version: 1, status: "approved", outcome: "Ship the request flow.",
+        approvedRisks: [], contracts: [], constraints: [], nonGoals: [],
+        chunks: [{ id: "C1", title: "Create requests", dependsOn: [], checks: [
+            { id: "A1", sentence: "A request is created.",
+                script: { workflow: "console", steps: [{ click: "New request", expect: ["Request saved"] }] } }
+        ] }],
+        blockers: [], notes: []
+    }, null, 2) + "\n";
+    const ws = tmpWorkspace({
+        "spec.json": specDoc,
+        ".palsync.json": JSON.stringify({ palGuid: "PAL-1", lastModifiedDate: "M1" })
+    });
+    const loaded = loadStubbedTools({
+        exerciseResult: { ran: true, pass: true, runId: "run-check-1", kind: "console", mode: "browser" }
+    });
+    try {
+        const result = await findTool(loaded.tools, "pal_exercise").run({
+            session: {}, workspaceDir: ws,
+            record: { palGuid: "PAL-1", lastModifiedDate: "M1" }
+        }, { check: "A1" });
+        assert.equal(result.pass, true);
+        assert.equal(result.evidenceRecorded, true);
+        const rows = usage.readToolEvidence(ws);
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].check, "A1");
+        const parsed = parseSpec(specDoc);
+        assert.equal(parsed.ok, true, parsed.error);
+        assert.equal(rows[0].scriptDigest, parsed.checks[0].scriptDigest);
+        const gate = completionGate.checkWorkspace(ws, { review: "off" });
+        assert.equal(gate.state, "COMPLETE");
+        assert.equal(gate.completionPassed, true);
+        assert.deepStrictEqual(gate.checks, [
+            { id: "A1", chunkId: "C1", scripted: true, verified: true, blocked: false, reason: null }
+        ]);
+    } finally {
+        loaded.restore();
+        fs.rmSync(ws, { recursive: true, force: true });
+    }
 });

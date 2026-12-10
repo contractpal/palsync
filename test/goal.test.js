@@ -1,12 +1,15 @@
 "use strict";
-// GOAL.md parsing/linting and the pal_exercise {check} resolution errors. No server is used:
-// every pal_exercise case here fails before runExercise.
+// What remains of goal.js after ticket 03: parseGoal/readGoal, used only by `palsync spec migrate`
+// (specMigrate.js, covered in test/spec.test.js) and the completion gate's NEEDS_MIGRATION probe.
+// The pal_exercise {check} resolution tests live here too, now against spec.json fixtures (no
+// server: every case fails before runExercise). parse/lint/digest cases for spec.json live in
+// test/spec.test.js; lintGoal/formatGoalLint/checkEvidence/readRecord left with their consumers.
 const { test } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const { tmpWorkspace } = require("./helpers");
-const { parseGoal, readGoal, lintGoal, digestScript } = require("../src/core/goal");
+const { parseGoal, readGoal, digestScript } = require("../src/core/goal");
 const { TOOLS } = require("../src/mcp/tools");
 
 function goal({ status = "approved", checks = "", tail = "" } = {}) {
@@ -128,31 +131,29 @@ test("readGoal: absent GOAL.md is null; present GOAL.md carries its path", () =>
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("lintGoal: draft status is a warning, zero checks is an error", () => {
-    const draft = lintGoal(goal({ status: "draft" }));
-    assert.ok(draft.some(finding => finding.severity === "warn" && /status is draft/.test(finding.message)));
-    assert.ok(draft.some(finding => finding.severity === "error" && /no acceptance checks/.test(finding.message)));
-});
-
-test("lintGoal: no scripted check warns that the gate cannot verify anything", () => {
-    const findings = lintGoal(goal({ checks: REVIEW_A2 }));
-    assert.ok(findings.some(finding =>
-        finding.severity === "warn" &&
-        finding.message === "no check is script-verified; the completion gate cannot verify anything"));
-});
-
-test("lintGoal: script errors are errors; step-linter findings keep their severity", () => {
-    const invalid = lintGoal(goal({ checks: "\n### A1 — T\nS.\n\n```json\n{ \"steps\": [] }\n```\n" }));
-    assert.ok(invalid.some(finding => finding.severity === "error" && finding.check === "A1" && /non-empty array/.test(finding.message)));
-
-    const errorStep = lintGoal(goal({ checks: "\n### A1 — T\nS.\n\n```json\n{ \"steps\": [ { \"click\": \"Delete\" } ] }\n```\n" }));
-    assert.ok(errorStep.some(finding => finding.severity === "error" && finding.check === "A1" && /appears in every row/.test(finding.message)));
-
-    const warningStep = lintGoal(goal({ checks: "\n### A1 — T\nS.\n\n```json\n{ \"steps\": [ { \"click\": \"Save\", \"within\": \"div:has-text(\\\"thing\\\")\" } ] }\n```\n" }));
-    assert.ok(warningStep.some(finding => finding.severity === "warn" && finding.check === "A1" && /:has-text/.test(finding.message)));
-});
-
 // ---- pal_exercise {check}: all failures resolve before runExercise (no server) ----
+
+function specJson({ chunks, blockers = [] } = {}) {
+    return JSON.stringify({
+        version: 1,
+        status: "approved",
+        outcome: "Ship the camera request flow.",
+        approvedRisks: [],
+        contracts: [],
+        constraints: ["No production writes."],
+        nonGoals: [],
+        chunks: chunks || [{
+            id: "C1", title: "Camera desk", dependsOn: [],
+            checks: [
+                { id: "A1", sentence: "A request is created and appears in the list.",
+                    script: { workflow: "console", steps: [{ click: "New request", expect: ["Request saved"] }] } },
+                { id: "A2", sentence: "A human judges the screen professional." }
+            ]
+        }],
+        blockers,
+        notes: []
+    }, null, 2) + "\n";
+}
 
 function exerciseTool() {
     const tool = TOOLS.find(value => value.name === "pal_exercise");
@@ -165,49 +166,72 @@ async function resolveCheck(ws, args) {
 }
 
 test("pal_exercise check: explicit exercise arguments are rejected", async () => {
-    const ws = tmpWorkspace({ "GOAL.md": goal({ checks: SCRIPT_A1 }) });
+    const ws = tmpWorkspace({ "spec.json": specJson() });
     const result = await resolveCheck(ws, { check: "A1", steps: [{ click: "Save" }] });
     assert.equal(result.ran, false);
     assert.match(result.message, /omit steps/);
+    assert.match(result.message, /spec\.json script/);
     const withWorkflow = await resolveCheck(ws, { check: "A1", workflow: "console" });
     assert.equal(withWorkflow.ran, false);
     assert.match(withWorkflow.message, /omit steps/);
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("pal_exercise check: missing GOAL.md, unknown id, review-only, and invalid script errors", async () => {
+test("pal_exercise check: missing spec.json, unknown id, review-only, and invalid script errors", async () => {
     const absent = tmpWorkspace();
-    assert.match((await resolveCheck(absent, { check: "A1" })).message, /no GOAL\.md/);
+    assert.match((await resolveCheck(absent, { check: "A1" })).message, /no spec\.json/);
     fs.rmSync(absent, { recursive: true, force: true });
 
-    const ws = tmpWorkspace({ "GOAL.md": goal({ checks: SCRIPT_A1 + REVIEW_A2 }) });
+    const ws = tmpWorkspace({ "spec.json": specJson() });
     assert.match((await resolveCheck(ws, { check: "A3" })).message, /no acceptance check "A3".*known ids: A1, A2/);
-    assert.match((await resolveCheck(ws, { check: "A2" })).message, /no exercise script/);
+    assert.match((await resolveCheck(ws, { check: "A2" })).message, /no exercise script; verify it by review/);
     fs.rmSync(ws, { recursive: true, force: true });
 
-    const broken = tmpWorkspace({ "GOAL.md": goal({ checks: "\n### A1 — T\nS.\n\n```json\n{ \"steps\": [] }\n```\n" }) });
-    assert.match((await resolveCheck(broken, { check: "A1" })).message, /invalid script: steps must be a non-empty array/);
+    const broken = tmpWorkspace({ "spec.json": specJson({
+        chunks: [{
+            id: "C1", title: "Camera desk", dependsOn: [],
+            checks: [{ id: "A1", sentence: "A request is created.", script: { workflow: "console", steps: [] } }]
+        }]
+    }) });
+    assert.match((await resolveCheck(broken, { check: "A1" })).message, /spec\.json acceptance check A1 has an invalid script: steps must be a non-empty array/);
     fs.rmSync(broken, { recursive: true, force: true });
+
+    const malformed = tmpWorkspace({ "spec.json": "{ not json" });
+    assert.match((await resolveCheck(malformed, { check: "A1" })).message, /spec\.json is malformed/);
+    fs.rmSync(malformed, { recursive: true, force: true });
 });
 
-test("pal_goal_lint: no GOAL.md is reported without an error", async () => {
-    const ws = tmpWorkspace();
-    const tool = TOOLS.find(value => value.name === "pal_goal_lint");
-    const result = await tool.run({ workspaceDir: ws }, {});
-    assert.equal(result.ran, true);
-    assert.match(result.message, /No GOAL\.md/);
-    fs.rmSync(ws, { recursive: true, force: true });
-});
-
-test("pal_goal_lint: findings and summary come from GOAL.md", async () => {
-    const ws = tmpWorkspace({ "GOAL.md": goal({ status: "draft", checks: REVIEW_A2 }) });
-    const tool = TOOLS.find(value => value.name === "pal_goal_lint");
-    const result = await tool.run({ workspaceDir: ws }, {});
-    assert.equal(result.ran, true);
-    assert.equal(result.errors, 0);
-    assert.ok(result.warnings >= 2);
-    assert.match(result.message, /GOAL LINT: 0 error, 2 warn/);
-    assert.match(result.message, /\[warn\] GOAL\.md: status is draft/);
-    assert.match(result.message, /no check is script-verified/);
+test("pal_exercise check: an invalid script in another chunk does not block a valid named check", async () => {
+    const ws = tmpWorkspace({ "spec.json": specJson({
+        chunks: [
+            { id: "C1", title: "Valid chunk", dependsOn: [], checks: [
+                { id: "A1", sentence: "A request is created.",
+                    script: { workflow: "console", steps: [{ click: "New request", expect: ["Request saved"] }] } }
+            ] },
+            { id: "C2", title: "Broken chunk", dependsOn: [], checks: [
+                { id: "B1", sentence: "Broken script.", script: { workflow: "console", steps: [] } }
+            ] }
+        ]
+    }) });
+    // The requested check itself fails on its own invalid script only.
+    assert.match((await resolveCheck(ws, { check: "B1" })).message,
+        /acceptance check B1 has an invalid script: steps must be a non-empty array/);
+    // The valid check in the other chunk resolves past spec validation.
+    // With no session the run fails after resolution; either outcome proves it got past.
+    let validMessage;
+    try { validMessage = String((await resolveCheck(ws, { check: "A1" })).message || ""); }
+    catch (e) { validMessage = "run failed after resolution: " + e.message; }
+    assert.doesNotMatch(validMessage, /malformed|invalid script|no acceptance check/);
+    // A structural error still fails globally even when the named check is valid.
+    const structural = JSON.parse(specJson({
+        chunks: [{ id: "C1", title: "Valid chunk", dependsOn: [], checks: [
+            { id: "A1", sentence: "A request is created.",
+                script: { workflow: "console", steps: [{ click: "New request", expect: ["Request saved"] }] } }
+        ] }]
+    }));
+    delete structural.outcome;
+    const brokenWs = tmpWorkspace({ "spec.json": JSON.stringify(structural) });
+    assert.match((await resolveCheck(brokenWs, { check: "A1" })).message, /spec\.json is malformed: .*outcome must be a non-empty string/);
+    fs.rmSync(brokenWs, { recursive: true, force: true });
     fs.rmSync(ws, { recursive: true, force: true });
 });

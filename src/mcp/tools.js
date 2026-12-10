@@ -14,7 +14,7 @@ const { runScreenshot } = require("../core/screenshot");
 const { runExercise, formatExercise, applyRunId, redactStepValues, redactSecretForms } = require("../core/exercise");
 const { mergeWorkspace, formatMerge } = require("../core/merge");
 const { runRegression, captureBaseline, captureApproval } = require("../core/regression");
-const { readGoal, lintGoal, formatGoalLint } = require("../core/goal");
+const { readSpec, lintSpec, formatSpecLint } = require("../core/spec");
 const { syncDatasets } = require("../core/datasets");
 const { upsertData, deleteData, upsertDataList, deleteDataList } = require("../core/dataObjects");
 const { validateWorkspace, formatValidation: formatLint } = require("../core/validate");
@@ -1803,49 +1803,64 @@ const TOOLS = [
             workflow: z.enum(["console", "web", "transaction"]).optional().describe("Engine; default auto-detected."),
             browser: z.boolean().optional().describe("Force a real browser for a WEB pal instead of fetch."),
             viewport: z.enum(["desktop", "mobile"]).optional().describe("Viewport; default desktop."),
-            check: z.string().max(32).optional().describe("GOAL.md acceptance-check id: runs that check's script; omit steps/initial/workflow.")
+            check: z.string().max(32).optional().describe("spec.json acceptance-check id: runs that check's script; omit steps/initial/workflow.")
         },
         async run(ctx, { steps, workflow, viewport, initial, browser, check } = {}) {
             const disabled = testingDisabledResult(ctx, "pal_exercise");
             if (disabled) return disabled;
-            // A GOAL.md check owns its whole script: mixing explicit exercise arguments with `check`
+            // A spec.json check owns its whole script: mixing explicit exercise arguments with `check`
             // would silently run something other than the approved script.
-            let goalCheck = null;
+            let specCheck = null;
             if (check !== undefined) {
                 if (steps !== undefined || initial !== undefined || workflow !== undefined || viewport !== undefined || browser !== undefined) {
                     return { ran: false, check, toolError: true, message: "pal_exercise — check " + JSON.stringify(check) +
-                        " runs the GOAL.md script; omit steps, initial, workflow, viewport, and browser." };
+                        " runs the spec.json script; omit steps, initial, workflow, viewport, and browser." };
                 }
                 if (!ctx.workspaceDir) {
-                    return { ran: false, check, message: "pal_exercise — check " + JSON.stringify(check) + " needs a workspace with GOAL.md." };
+                    return { ran: false, check, message: "pal_exercise — check " + JSON.stringify(check) + " needs a workspace with spec.json." };
                 }
-                const parsedGoal = readGoal(ctx.workspaceDir);
-                if (!parsedGoal) {
-                    return { ran: false, check, message: "pal_exercise — no GOAL.md in " + ctx.workspaceDir + "; cannot resolve check " + JSON.stringify(check) + "." };
+                const parsedSpec = readSpec(ctx.workspaceDir);
+                if (!parsedSpec) {
+                    return { ran: false, check, message: "pal_exercise — no spec.json in " + ctx.workspaceDir + "; cannot resolve check " + JSON.stringify(check) + "." };
                 }
-                if (!parsedGoal.ok) {
-                    return { ran: false, check, message: "pal_exercise — GOAL.md is malformed: " + (parsedGoal.error || "it could not be parsed") };
+                if (!parsedSpec.ok) {
+                    // Structural errors fail globally; a script error fails only when it is the
+                    // requested check's script, so one bad chunk cannot block another check.
+                    const structuralErrors = (parsedSpec.errorDetails || []).filter(detail => detail.code !== "script")
+                        .map(detail => detail.message);
+                    const requested = (parsedSpec.checks || []).find(value => value.id === check);
+                    if (structuralErrors.length) {
+                        return { ran: false, check, message: "pal_exercise — spec.json is malformed: " + structuralErrors.join(" ") };
+                    }
+                    if (!requested) {
+                        const known = (parsedSpec.checks || []).map(value => value.id);
+                        return { ran: false, check, message: "pal_exercise — spec.json has no acceptance check " + JSON.stringify(check) +
+                            (known.length ? "; known ids: " + known.join(", ") : "; it has no checks") + "." };
+                    }
+                    if (requested.scriptError) {
+                        return { ran: false, check, message: "pal_exercise — spec.json acceptance check " + requested.id + " has an invalid script: " + requested.scriptError };
+                    }
                 }
-                goalCheck = parsedGoal.checks.find(value => value.id === check) || null;
-                if (!goalCheck) {
-                    const known = parsedGoal.checks.map(value => value.id);
-                    return { ran: false, check, message: "pal_exercise — GOAL.md has no acceptance check " + JSON.stringify(check) +
+                specCheck = parsedSpec.checks.find(value => value.id === check) || null;
+                if (!specCheck) {
+                    const known = parsedSpec.checks.map(value => value.id);
+                    return { ran: false, check, message: "pal_exercise — spec.json has no acceptance check " + JSON.stringify(check) +
                         (known.length ? "; known ids: " + known.join(", ") : "; it has no checks") + "." };
                 }
-                if (goalCheck.scriptError) {
-                    return { ran: false, check, message: "pal_exercise — GOAL.md acceptance check " + goalCheck.id + " has an invalid script: " + goalCheck.scriptError };
+                if (specCheck.scriptError) {
+                    return { ran: false, check, message: "pal_exercise — spec.json acceptance check " + specCheck.id + " has an invalid script: " + specCheck.scriptError };
                 }
-                if (!goalCheck.script) {
-                    return { ran: false, check, message: "pal_exercise — GOAL.md acceptance check " + goalCheck.id + " has no exercise script; verify it by review." };
+                if (!specCheck.script) {
+                    return { ran: false, check, message: "pal_exercise — spec.json acceptance check " + specCheck.id + " has no exercise script; verify it by review." };
                 }
-                steps = goalCheck.script.steps;
-                workflow = goalCheck.script.workflow;
-                viewport = goalCheck.script.viewport;
-                initial = goalCheck.script.initial;
-                browser = goalCheck.script.browser;
+                steps = specCheck.script.steps;
+                workflow = specCheck.script.workflow;
+                viewport = specCheck.script.viewport;
+                initial = specCheck.script.initial;
+                browser = specCheck.script.browser;
             }
             if (!Array.isArray(steps) || !steps.length) {
-                return { ran: false, toolError: true, message: "pal_exercise — pass steps, or check with a GOAL.md acceptance-check id." };
+                return { ran: false, toolError: true, message: "pal_exercise — pass steps, or check with a spec.json acceptance-check id." };
             }
             const res = await runExercise(ctx.session, ctx.record.palGuid, { steps, workflow, viewport, initial, browser, workspaceDir: ctx.workspaceDir },
                 { saveDownload: exerciseDownloadSink(ctx) });
@@ -1905,9 +1920,9 @@ const TOOLS = [
                     summary,
                     sessionId: evidenceSessionId(ctx)
                 };
-                if (goalCheck) {
-                    evidence.check = goalCheck.id;
-                    evidence.scriptDigest = goalCheck.scriptDigest;
+                if (specCheck) {
+                    evidence.check = specCheck.id;
+                    evidence.scriptDigest = specCheck.scriptDigest;
                 }
                 out.evidenceRecorded = appendToolEvidence(ctx.workspaceDir, evidence);
                 if (!out.evidenceRecorded) out.message +=
@@ -2073,25 +2088,25 @@ const TOOLS = [
         }
     },
     {
-        name: "pal_goal_lint",
-        description: "Lint GOAL.md offline: parse errors, draft status, unverifiable acceptance checks, and exercise-script problems. Read-only; one line per finding plus a summary.",
+        name: "pal_spec_lint",
+        description: "Lint spec.json offline: parse errors, draft status, unverifiable acceptance checks, and exercise-script problems. Read-only; one line per finding plus a summary.",
         needsCtx: false,
         inputShape: {},
         async run(ctx) {
-            const goalPath = pathMod.join(ctx.workspaceDir, "GOAL.md");
+            const specPath = pathMod.join(ctx.workspaceDir, "spec.json");
             let text;
-            try { text = fs.readFileSync(goalPath, "utf8"); }
+            try { text = fs.readFileSync(specPath, "utf8"); }
             catch (e) {
                 if (e && e.code === "ENOENT") {
-                    return { ran: true, findings: [], errors: 0, warnings: 0, message: "No GOAL.md in " + ctx.workspaceDir + "; nothing to lint." };
+                    return { ran: true, findings: [], errors: 0, warnings: 0, message: "No spec.json in " + ctx.workspaceDir + "; nothing to lint." };
                 }
-                return { ran: false, message: "Could not read " + goalPath + ": " + (e && e.message ? e.message : e) };
+                return { ran: false, message: "Could not read " + specPath + ": " + (e && e.message ? e.message : e) };
             }
-            const findings = lintGoal(text);
+            const findings = lintSpec(text);
             const errors = findings.filter(finding => finding.severity === "error").length;
             const warnings = findings.filter(finding => finding.severity === "warn").length;
             if (ctx.lifecycle) ctx.lifecycle.onActivity();
-            return { ran: true, findings, errors, warnings, message: formatGoalLint(findings) };
+            return { ran: true, findings, errors, warnings, message: formatSpecLint(findings) };
         }
     },
     {
@@ -2315,7 +2330,7 @@ const TOOLS = [
     },
     {
         name: "pal_push",
-        description: "Push local changes after validating changed files and cross-file contracts. Validation errors cannot be bypassed; force:true handles server drift only. Warnings never block. Refuses locks unless the user supplies the exact typed override. Pre-existing errors in untouched files never block. When a response reports sourceControlEnabled:true, pass commitMessage (a concise what/why summary, recorded as \"Chip: <message>\") on pushes that complete a piece of work; omit it for exploratory pushes. It is ignored when source control is off.",
+        description: "Push local changes after validating changed files and cross-file contracts. Push is a verify step, never a separate approval — push when a meaningful change is done; do not ask first. Validation errors cannot be bypassed; force:true handles server drift only. Warnings never block. Refuses locks unless the user supplies the exact typed override. Pre-existing errors in untouched files never block. When a response reports sourceControlEnabled:true, pass commitMessage (a concise what/why summary, recorded as \"Chip: <message>\") on pushes that complete a piece of work; omit it for exploratory pushes. It is ignored when source control is off.",
         // skipValidation is deliberately NOT in inputShape (the MCP layer strips unknown keys, so
         // agents cannot pass it). In the test-06 haiku run the agent read the "call pal_push with
         // skipValidation:true" hint in this tool's refusal message, decided the validator was
@@ -2603,7 +2618,7 @@ const TOOL_HINTS = {
     pal_fetch: ["Fetch rendered web page", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
     pal_screenshot: ["Capture rendered pal screen", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],
     pal_exercise: ["Exercise pal behavior", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
-    pal_goal_lint: ["Lint pal goal", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
+    pal_spec_lint: ["Lint pal spec", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
     pal_capture_baseline: ["Capture approved regression baseline", { readOnlyHint: false, destructiveHint: false, idempotentHint: false }],
     pal_regression: ["Run regression check", { readOnlyHint: true, destructiveHint: false, idempotentHint: true }],
     pal_pull: ["Pull pal changes", { readOnlyHint: false, destructiveHint: true, idempotentHint: false }],

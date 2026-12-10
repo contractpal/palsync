@@ -58,7 +58,8 @@ const USAGE = [
     "  palsync review check|brief [--dir <workspace>]              Check REVIEW.md evidence or print the pre-review evidence ledger (offline)",
     "  palsync completion check [--dir <workspace>]                Enforce goal-check completion or allow a reasoned handoff (offline)",
     "  palsync regression [capture --revision <marker> --approval <phrase>] [--keep-lock] [--dir <ws>]  Compare or explicitly capture baseline/baseline.json",
-    "  palsync goal-lint [--dir <ws>]                               Lint GOAL.md acceptance checks and exercise scripts (offline)",
+    "  palsync spec lint [--dir <ws>]                               Lint spec.json acceptance checks and exercise scripts (offline)",
+    "  palsync spec migrate [--dir <ws>]                            Convert GOAL.md to spec.json (keeps GOAL.md; refuses if spec.json exists)",
     "  palsync sync-datasets [--datasets a,b] [--recreate] [--keep-lock] [--dir <ws>]",
     "                                                               Provision dataset tables from pal.json (safe by default)",
     "  palsync hook completion|guard|post-write --mode claude|json [--dir <ws>] [--event <json>]  Agent-harness hook adapters (event on stdin or --event; always exit 0).",
@@ -318,17 +319,33 @@ async function run(cmd, argv, opts) {
     }
 
 
-    // goal-lint is OFFLINE: lints GOAL.md in the workspace, no login/lock.
-    if (cmd === "goal-lint") {
-        const { lintGoal, formatGoalLint } = require("../core/goal");
-        const goalPath = path.join(dir, "GOAL.md");
-        let text;
-        try { text = fs.readFileSync(goalPath, "utf8"); }
-        catch (e) { console.error("Could not read " + goalPath + " — " + (e && e.message ? e.message : e)); return 1; }
-        const findings = lintGoal(text);
-        console.log("palsync goal-lint — " + goalPath + "\n");
-        console.log(formatGoalLint(findings));
-        return findings.some(finding => finding.severity === "error") ? 1 : 0;
+    // spec lint/migrate are OFFLINE: they touch only spec.json/GOAL.md in the workspace, no login/lock.
+    if (cmd === "spec") {
+        if (flags._positional === "lint") {
+            const { lintSpec, formatSpecLint } = require("../core/spec");
+            const specPath = path.join(dir, "spec.json");
+            let text;
+            try { text = fs.readFileSync(specPath, "utf8"); }
+            catch (e) { console.error("Could not read " + specPath + " — " + (e && e.message ? e.message : e)); return 1; }
+            const findings = lintSpec(text);
+            console.log("palsync spec lint — " + specPath + "\n");
+            console.log(formatSpecLint(findings));
+            return findings.some(finding => finding.severity === "error") ? 1 : 0;
+        }
+        if (flags._positional === "migrate") {
+            const { migrateWorkspace } = require("../core/specMigrate");
+            try {
+                const result = migrateWorkspace(dir);
+                console.log("palsync spec migrate — " + result.specPath + "\n");
+                console.log("Migrated " + result.goalPath + " to spec.json; GOAL.md was left in place.");
+                return 0;
+            } catch (e) {
+                console.error("palsync spec migrate failed: " + (e && e.message ? e.message : e));
+                return 1;
+            }
+        }
+        console.error("Usage: palsync spec lint|migrate [--dir <workspace>]");
+        return 1;
     }
 
     const ctx = await buildCliContext(dir);

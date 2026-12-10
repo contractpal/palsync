@@ -1,27 +1,27 @@
 ---
 name: pal-fix
-description: "Default for any change to an existing pal (the direct method): bug fixes, enhancements, new pages, fields, datasets, or workflows. Use pal-spec only when the user asks for a spec or plan, for a new pal from scratch, or for multi-session work."
+description: "Default for any change to an existing pal (the direct method): bug fixes, enhancements, new pages, fields, datasets, or workflows. Use pal-loop only when the user asks for a spec or plan, for a new pal from scratch, or for multi-session work."
 ---
 
 # pal-fix — the direct method: done-when checks, minimal diff, prove it
 
-The default path for work in an existing pal. No GOAL.md, build plan, or interview:
+The default path for work in an existing pal. No spec.json, build plan, or interview:
 
 - **Bug fix** — reproduce → root cause → minimal correction → prove it (the fix loop below).
 - **Enhancement or new feature** — inspect current behavior → done-when checks → localized
   change → prove it (the enhancement loop below).
 
-## Use pal-spec instead only when
+## Use pal-loop instead only when
 
-- the user asks for a spec, plan, or GOAL.md;
+- the user asks for a spec, plan, or a written contract;
 - it is a new pal from scratch;
 - the work will span more than one session, so the checks must survive in a file; or
 - several business decisions are open that one short confirmation cannot settle.
 
 Size alone is not a reason: a new page or screen, a new dataset or schema change, several
 connected workflows, a permission or security redesign, or new destructive behavior stays direct,
-but **confirm first** (enhancement loop step 2). A change that would contradict an approved GOAL.md
-check, fixed contract, or constraint is the user's decision: ask. A business rule the user has not
+but **confirm first** (enhancement loop step 2). A change that would contradict an approved spec.json
+check, fixed contract (`contracts`), or constraint is the user's decision: ask. A business rule the user has not
 decided is a question, not a guess.
 
 A fix to a widely-used fragment or workflow is still a fix — it just gets wider verification.
@@ -88,7 +88,7 @@ A fix to a widely-used fragment or workflow is still a fix — it just gets wide
 - **Verification is proportional, not optional.** `../shared/references/verification.md` is the
   policy; step 4 is its `pal-fix` shape. Failed or unrun verification is never a PASS.
 - **Never deploy** — deployment is a human action in PalBuilder.
-- **Respect push policy** — `checkpoint` means ask before `pal_push`.
+- **Push is a verify step** — push to validate and to let runtime tools see the change; never a separate approval step.
 - **Handle drift** — `pal_status` before the first push; server moved → `pal_pull`/`pal_merge`
   first.
 - **Two attempts, then block** — still failing → stop; state what failed (exact tool output),

@@ -43,6 +43,9 @@ function stampComment() {
 // Skill dir names palsync has shipped but later renamed/removed. Pruned from a workspace if present
 // so a re-inject drops them (e.g. design-core → palbuilder-frontend). User-added skills
 // (names palsync never owned) are never touched.
+// pal-spec is deliberately NOT here: its files are already in RETIRED_SKILL_FILES, so a shipped
+// copy is pruned on hash match while a customized copy (or a user-added file beside it) survives.
+// A whole-dir delete would erase those customized files.
 const RETIRED_SKILLS = [
     "design-core",
     "palbuilder-design",
@@ -80,7 +83,7 @@ function syncDetails() {
     const T = { pull: "`pal_pull`", push: "`pal_push`", validate: "`pal_validate`",
         test: "`pal_test`", preview: "`pal_preview`",
         merge: "`pal_merge`", status: "`pal_status`", datasets: "`pal_sync_datasets`",
-        screenshot: "`pal_screenshot`", fetch: "`pal_fetch`", goalLint: "`pal_goal_lint`",
+        screenshot: "`pal_screenshot`", fetch: "`pal_fetch`", goalLint: "`pal_spec_lint`",
         regression: "`pal_regression`", exercise: "`pal_exercise`" };
     return [
         "## palsync — sync etiquette (managed)",
@@ -102,7 +105,9 @@ function syncDetails() {
         "   unclosed void tags, undocumented `c:` attributes, `${}` in inline scripts) — use it to",
         "   diagnose BETWEEN edits, but do NOT run it right before a push: push runs the same",
         "   validation itself, so validate-then-push is a wasted round trip.",
-        "3. **Offer to " + T.push + "** when a meaningful change is done (palsync does not auto-push).",
+        "3. **Push is a verify step, never a separate approval.** " + T.push + " when a meaningful",
+        "   change is done — do not ask first (palsync does not auto-push). Local-only changes",
+        "   are not a shipped Pal.",
         "   Push runs the full validation as its gate and refuses on errors YOUR change introduced — fix",
         "   every one; each finding says exactly how; fix warnings too, or state why each is safe",
         "   before marking the task done. There is no bypass. (Pre-existing errors",
@@ -124,9 +129,9 @@ function syncDetails() {
         "     Chromium, or the auth replay failed) — never as a substitute for calling it.",
         "",
         "**Most work uses the direct method (`pal-fix`):** state the done-when checks, change, push, prove.",
-        "A written GOAL.md is optional — use `pal-spec` only when the user asks for a spec or plan, for a",
-        "new pal from scratch, or for work that spans sessions; `pal-loop` then builds it and verifies every",
-        "check. If the workspace has an approved GOAL.md whose checks are not all verified, read pal-loop first.",
+        "A written spec.json is optional — use `pal-loop` only when the user asks for a spec or plan, for a",
+        "new pal from scratch, or for work that spans sessions; it builds every chunk and verifies every",
+        "check. If the workspace has an approved spec.json whose checks are not all verified, read pal-loop first.",
         "`palsync completion check` reports whether the work is complete and which final-review path the",
         "user's `review` setting asks for.",
         "",
@@ -146,7 +151,7 @@ function syncDetails() {
         "  runtime DataView with `pal.createDataViewBuilder()` (see palbuilder-data/references/dataviews.md).",
         "- **Never run `palsync` sync/server commands from your shell** (push/pull/status/validate/test/…) —",
         "  the pal_* tools ARE the interface, and the bare `palsync` command opens an interactive human",
-        "  launcher. Offline helpers a skill tells you to run (`palsync goal-lint`, `completion check`,",
+        "  launcher. Offline helpers a skill tells you to run (`palsync spec lint`, `completion check`,",
         "  `review brief`/`review check`, `verify`, `doctor`) are fine: they touch no server.",
         "  **NEVER `pkill`/`kill` anything matching `palsync`** — that kills this session's own MCP server and",
         "  every pal_* tool with it. If a pal_* tool seems missing, call `pal_tools` with its exact name when that",
@@ -171,8 +176,8 @@ function syncDetails() {
         "  action end-to-end and asserts `expect`/`absent` strings in the result (the check for \"did the write",
         "  actually work\"). When the verification plan calls for behavior proof after create/edit/delete, use it;",
         "  after an edit put the OLD value in `absent` to catch a duplicate insert; after a delete put the deleted name in `absent`, never",
-        "  empty-state text), " + T.goalLint + " lints a GOAL.md offline",
-        "  (pal-spec), " + T.regression + " runs a regression check against an optional captured baseline. Lock",
+        "  empty-state text), " + T.goalLint + " lints a spec.json offline",
+        "  " + T.regression + " runs a regression check against an optional captured baseline. Lock",
         "  handling is automatic; use `pal_lock`/`pal_unlock` only to take or release the pal lock by hand.",
         "",
         "### Creating new files",
@@ -309,7 +314,9 @@ function syncSection(palName, { policy = policyDefaults, skillsDir = ".claude/sk
         "user's saved preference (`palsync settings`). `" + skillsDir + "/shared/references/verification.md`",
         "is the single verification policy: how much proof a change gets, and when a final review runs.",
         "",
-        "When a meaningful change is ready, offer to push it — local-only changes are not a shipped Pal.",
+        "Push is a verify step, never a separate approval: when a meaningful change is ready,",
+        "push it with `pal_push` right away — do not ask first. Local-only changes are not",
+        "a shipped Pal.",
         "Verify in proportion to the change, and say in one plain sentence why an expensive check is",
         "running before you run it.",
         ...(skillsDir === ".claude/skills" ? [] : [
@@ -789,6 +796,10 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
         const mergedAgents = mergeManaged(existingAgents, agentsBlock(agentsDoc));
         await writeIfChanged(agentsPath, mergedAgents.content);
         const hookSettings = await claudeHooks.configure(workspaceDir, { install: false });
+        // Agent switch: prune shipped retired files in the inactive root by hash first;
+        // customized copies and user-added files survive.
+        const currentPaths = await currentBundlePaths(skills);
+        const prunedRetiredClaude = await pruneRetiredSkillFiles(workspaceDir, ".claude", currentPaths);
         const cleanedClaude = await cleanClaudeArtifacts(workspaceDir);
         const result = {
             agent,
@@ -798,6 +809,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
             prunedSkills: prunedAgents,
             prunedRetiredFiles: prunedRetiredAgents,
             cleanedClaudeSkills: cleanedClaude,
+            prunedInactiveRetiredFiles: prunedRetiredClaude,
             hookSettings,
             openCodeCommands,
             version: VERSION
@@ -817,6 +829,8 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
     const rules = await bundledRules();
     await writeClaudeRules(workspaceDir, await buildPalsyncDoc(palName, docOpts), rules);
     await cleanLegacyClaudeDocs(workspaceDir);
+    const currentPathsClaude = await currentBundlePaths(skills);
+    const prunedRetiredAgentsInactive = await pruneRetiredSkillFiles(workspaceDir, ".agents", currentPathsClaude);
     const cleanedAgents = await cleanAgentsArtifacts(workspaceDir);
     const cleanedOpenCodeCommands = await cleanOpenCodeCommands(workspaceDir);
     const hookSettings = await claudeHooks.configure(workspaceDir, { install: true });
@@ -828,6 +842,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
         prunedSkills: prunedClaude,
         prunedRetiredFiles: prunedRetiredClaude,
         cleanedAgentsSkills: cleanedAgents,
+        prunedInactiveRetiredFiles: prunedRetiredAgentsInactive,
         cleanedOpenCodeCommands,
         hookSettings,
         version: VERSION

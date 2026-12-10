@@ -18,7 +18,7 @@ const { stableStringify } = require("../core/stableStringify");
 const { serializeToolDefinitions } = require("./toolSchema");
 const { ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
 const pkg = require("../../package.json");
-const SERVER_INSTRUCTIONS = "PalSync runtime tools act on the LAST PUSHED server version. Push local changes with pal_push before runtime tests, previews, screenshots, fetches, exercises, or tunnels.";
+const SERVER_INSTRUCTIONS = "PalSync runtime tools act on the LAST PUSHED server version. Push is a verify step, never a separate approval: push local changes with pal_push when a meaningful change is done — do not ask first — and before runtime tests, previews, screenshots, fetches, exercises, or tunnels.";
 // The server never gates tools: every TOOLS entry is registered and listed unconditionally.
 // Prompt-side activation belongs to the harness (Pi's native extension calls pi.setActiveTools),
 // and a server-side profile would only duplicate that gate and reject the tools it activated.

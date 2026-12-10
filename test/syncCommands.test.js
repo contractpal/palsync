@@ -90,7 +90,9 @@ test("USAGE documents browser-open preview default and no-open escape hatch", ()
     assert.doesNotMatch(USAGE, /palsync ctx |palsync usage start|palsync cost   \[/);
     assert.doesNotMatch(USAGE, /palsync context inspect/);
     assert.match(USAGE, /palsync cost record --model X --provider Y/);
-    assert.match(USAGE, /palsync goal-lint/);
+    assert.match(USAGE, /palsync spec lint/);
+    assert.match(USAGE, /palsync spec migrate/);
+    assert.doesNotMatch(USAGE, /goal-lint/);
     assert.doesNotMatch(USAGE, /palsync (?:task|checkpoint|session-summary|spec-lint)\b/);
 });
 

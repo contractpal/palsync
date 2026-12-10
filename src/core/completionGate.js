@@ -1,23 +1,31 @@
 "use strict";
 // Offline completion state machine. It decides only whether lifecycle completion enforcement
 // applies and whether its deterministic evidence is satisfied; it performs no writes or I/O beyond
-// reading workspace files through reviewCheck/goal/localDrift.
+// reading workspace files through spec/reviewCheck/localDrift.
 //
-// One mode: GOAL.md. Completion requires passing, script-tagged pal_exercise evidence for the
-// CURRENT pushed version. A workspace without GOAL.md is not under completion enforcement.
+// One mode: spec.json. Completion requires passing, script-tagged pal_exercise evidence for the
+// CURRENT pushed version. A workspace without spec.json is not under completion enforcement —
+// unless it holds an approved GOAL.md, which blocks once with NEEDS_MIGRATION until migrated.
 const fs = require("fs");
 const path = require("path");
 const policy = require("./policy");
-// goal and reviewCheck load ~30 ms of modules. The Stop hook calls checkWorkspace in every project,
-// and most have no GOAL.md, so load them only when a GOAL.md exists.
+// spec/reviewCheck load ~30 ms of modules. The Stop hook calls checkWorkspace in every project,
+// and most have no spec.json, so load them only when a spec.json (or an approved GOAL.md) exists.
 const lazy = {
+    get spec() { return require("./spec"); },
     get goal() { return require("./goal"); },
     get reviewCheck() { return require("./reviewCheck"); },
-    get localDrift() { return require("./localDrift"); }
+    get localDrift() { return require("./localDrift"); },
+    get usage() { return require("./usage"); }
 };
 
 function result(state, allow, completionPassed, message, extra = {}) {
     return Object.assign({ state, code: state, allow, completionPassed, message }, extra);
+}
+
+function readRecord(workspaceDir) {
+    try { return JSON.parse(fs.readFileSync(path.join(workspaceDir, require("./palsyncfile").FILENAME), "utf8")); }
+    catch (e) { return null; }
 }
 
 // Review is a user preference, not a lifecycle law. Only `auto` makes an independent review part
@@ -50,78 +58,122 @@ function completeWithReview(workspaceDir, reviewMode, extra, { allDone, complete
         Object.assign({ reviewMode, review: reviewState }, extra));
 }
 
-function checkGoal(workspaceDir, parsed, reviewMode) {
+function checkSpec(workspaceDir, parsed, reviewMode) {
+    // A draft spec must never block Stop over lint/script errors; lint surfaces them. Only an
+    // approved spec keeps MALFORMED_SPEC. A raw status is checked before !ok for this reason.
+    if (parsed.raw && parsed.raw.status === "draft") {
+        return result("NOT_APPLICABLE", true, false,
+            "spec.json is not approved yet; the interview is in progress.");
+    }
     if (!parsed.ok) {
-        return result("MALFORMED_GOAL", false, false,
-            "GOAL.md is malformed: " + (parsed.error || "it could not be parsed"));
+        return result("MALFORMED_SPEC", false, false,
+            "spec.json is malformed: " + (parsed.error || "it could not be parsed"));
     }
     if (parsed.status !== "approved") {
         return result("NOT_APPLICABLE", true, false,
-            "GOAL.md is not approved yet; the interview is in progress.");
+            "spec.json is not approved yet; the interview is in progress.");
+    }
+    if (!parsed.checks.length) {
+        return result("MALFORMED_SPEC", false, false,
+            "spec.json has no acceptance checks; spec mode cannot verify completion.");
     }
     const invalid = parsed.checks.filter(check => check.scriptError);
-    if (!parsed.checks.length) {
-        return result("MALFORMED_GOAL", false, false,
-            "GOAL.md has no acceptance checks; goal mode cannot verify completion.");
-    }
     if (invalid.length) {
-        return result("MALFORMED_GOAL", false, false,
-            "GOAL.md acceptance-check script(s) are invalid: " +
+        return result("MALFORMED_SPEC", false, false,
+            "spec.json acceptance-check script(s) are invalid: " +
             invalid.map(check => check.id + " (" + check.scriptError + ")").join(", ") + ".");
     }
+    const chunks = (parsed.chunks || []).map(chunk => ({ id: chunk.id, title: chunk.title }));
     // Evidence is keyed to record.localHash, which changes only on push/pull. A local edit after a
     // passing check leaves that hash untouched, so without this comparison the gate would report
     // COMPLETE for a workspace that no longer matches the pushed version. Reuse the same drift
     // check reviewCheck uses (localDrift): it compares the workspace with the push/pull baseline.
-    const drift = lazy.localDrift.diffWorkspace(lazy.goal.readRecord(workspaceDir), workspaceDir);
+    // A root-level spec.json edit is not server-tracked (workspaceHash scope), so it never trips this.
+    const record = readRecord(workspaceDir);
+    const drift = lazy.localDrift.diffWorkspace(record, workspaceDir);
     if (drift.dirty) {
         return result("UNPUSHED_CHANGES", false, false,
-            "Local edits are not pushed. Push, then re-run the checks.", { localDrift: drift });
+            "Local edits are not pushed. Push, then re-run the checks.", { localDrift: drift, chunks });
     }
-    const checks = lazy.goal.checkEvidence(workspaceDir, parsed);
+    const checks = lazy.spec.checkEvidence(parsed, record, lazy.usage.readToolEvidence(workspaceDir));
     const unverified = checks.filter(check => check.scripted && !check.verified && !check.blocked);
     if (unverified.length) {
         return result("UNVERIFIED_CHECKS", false, false,
-            "GOAL.md acceptance checks are not verified against the current pushed version: " +
+            "spec.json acceptance checks are not verified against the current pushed version: " +
             unverified.map(check => check.id + " (run pal_exercise {\"check\":\"" + check.id + "\"})").join(", ") +
-            ". If finishing this goal IS your current task: a failing check goes back to the builder, and a " +
-            "check that cannot pass after real attempts goes in GOAL.md \"## Blockers\" with the reason and " +
+            ". If finishing this spec IS your current task: a failing check goes back to the builder, and a " +
+            "check that cannot pass after real attempts goes in spec.json \"blockers\" with the reason and " +
             "what was tried. If it is not (a later push made the evidence stale while you did other work), " +
-            "report that these checks need a re-run and stop; do not start a goal build on your own initiative.",
-            { checks });
+            "report that these checks need a re-run and stop; do not start a spec build on your own initiative.",
+            { checks, chunks });
     }
     const blocked = checks.filter(check => check.blocked);
     if (blocked.length) {
         return result("BLOCKED_HANDOFF", true, false,
-            "All script-verified goal checks pass or are blocked; terminal blocked/human handoff recorded for: " +
+            "All script-verified spec checks pass or are blocked; terminal blocked/human handoff recorded for: " +
             blocked.map(check => check.id).join(", ") + ".",
-            { checks });
+            { checks, chunks });
     }
     // Review-only checks have no script, so the gate proved only the scripted ones;
-    // formatCompletion lists the review-only ids.
+    // formatCompletion lists them per chunk as verify-by-review.
     const hasReviewOnly = checks.some(check => !check.scripted);
-    return completeWithReview(workspaceDir, reviewMode, { checks }, {
-        allDone: "All script-verified goal checks pass",
+    return completeWithReview(workspaceDir, reviewMode, { checks, chunks }, {
+        allDone: "All script-verified spec checks pass",
         complete: hasReviewOnly
             ? "All scripted acceptance checks are verified."
-            : "All goal acceptance checks are verified."
+            : "All spec acceptance checks are verified."
     });
 }
 
-// Same answer as goal.readGoal() returning null (ENOENT only); any other error falls through to readGoal.
+// Same answer as spec.readSpec() returning null (ENOENT only); any other error falls through to readSpec.
+function specFileMissing(workspaceDir) {
+    try { fs.statSync(path.join(workspaceDir, "spec.json")); return false; }
+    catch (e) { return Boolean(e && e.code === "ENOENT"); }
+}
+
 function goalFileMissing(workspaceDir) {
     try { fs.statSync(path.join(workspaceDir, "GOAL.md")); return false; }
     catch (e) { return Boolean(e && e.code === "ENOENT"); }
 }
 
+function missingSpecResult(workspaceDir) {
+    // Approved GOAL.md without spec.json: spec.json wins when both exist, so this probe runs
+    // only in its absence — and a draft GOAL.md never gated anything, so it stays NOT_APPLICABLE.
+    if (!goalFileMissing(workspaceDir)) {
+        const parsedGoal = lazy.goal.readGoal(workspaceDir);
+        if (parsedGoal && parsedGoal.status === "approved") {
+            return result("NEEDS_MIGRATION", false, false,
+                "GOAL.md is approved but there is no spec.json; run `palsync spec migrate` " +
+                "to convert GOAL.md to spec.json, then re-run `palsync completion check`.");
+        }
+    }
+    return result("NOT_APPLICABLE", true, false,
+        "No spec.json; completion enforcement does not apply.");
+}
+
 function checkWorkspace(workspaceDir, { review } = {}) {
     const reviewMode = policy.normalize(review, policy.REVIEW_MODES) || policy.resolve().review;
-    const parsedGoal = goalFileMissing(workspaceDir) ? null : lazy.goal.readGoal(workspaceDir);
-    if (!parsedGoal) {
-        return result("NOT_APPLICABLE", true, false,
-            "No GOAL.md; completion enforcement does not apply.");
+    if (specFileMissing(workspaceDir)) {
+        return missingSpecResult(workspaceDir);
     }
-    return checkGoal(workspaceDir, parsedGoal, reviewMode);
+    let specText = null;
+    try { specText = fs.readFileSync(path.join(workspaceDir, lazy.spec.SPEC_FILE), "utf8"); }
+    catch (e) { specText = null; }
+    if (specText === null) {
+        // File vanished between stat and read; fall through to the migration/absence path.
+        return missingSpecResult(workspaceDir);
+    }
+    if (!lazy.spec.isPalSyncSpec(specText)) {
+        // Not our spec.json (e.g. an OpenAPI document) and no .palsync.json record: not a
+        // PalSync workspace for gate purposes. A .palsync.json record means this spec.json
+        // is ours even when unrecognized, so it keeps MALFORMED_SPEC below.
+        if (!readRecord(workspaceDir)) {
+            return missingSpecResult(workspaceDir);
+        }
+    }
+    const parsed = lazy.spec.parseSpec(specText);
+    if (!parsed) return missingSpecResult(workspaceDir);
+    return checkSpec(workspaceDir, parsed, reviewMode);
 }
 
 function formatCompletion(value) {
@@ -133,9 +185,24 @@ function formatCompletion(value) {
     if (value.state === "COMPLETE" && value.reviewMode === "ask") {
         lines.push("Ask the user: run a final review, or finish?");
     }
-    if ((value.state === "COMPLETE" || value.state === "BLOCKED_HANDOFF") && Array.isArray(value.checks)) {
-        const reviewOnly = value.checks.filter(check => !check.scripted).map(check => check.id);
-        if (reviewOnly.length) lines.push("verify by review: " + reviewOnly.join(", "));
+    if (Array.isArray(value.checks) && value.checks.length) {
+        const titles = new Map((value.chunks || []).map(chunk => [chunk.id, chunk.title]));
+        const chunkIds = [];
+        for (const check of value.checks) {
+            const chunkId = check.chunkId || null;
+            if (!chunkIds.includes(chunkId)) chunkIds.push(chunkId);
+        }
+        for (const chunkId of chunkIds) {
+            const title = titles.get(chunkId);
+            lines.push((chunkId || "checks") + (title ? " — " + title : ""));
+            for (const check of value.checks.filter(entry => (entry.chunkId || null) === chunkId)) {
+                const status = check.verified ? "verified"
+                    : check.blocked ? "blocked" + (check.reason ? " (" + check.reason + ")" : "")
+                    : !check.scripted ? "verify by review"
+                    : "unverified";
+                lines.push("  " + check.id + ": " + status);
+            }
+        }
     }
     if (value.reviewOutput) lines.push(value.reviewOutput);
     return lines.join("\n");

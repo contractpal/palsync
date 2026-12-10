@@ -108,7 +108,9 @@ test("Pi usage telemetry is local, schema-stable, and never estimates cost", () 
     // Telemetry never writes outside a PalSync workspace — no stray .palsync/ in unrelated repos.
     assert.equal(appendPiUsage(ws, event, null), null);
     assert.equal(fs.existsSync(path.join(ws, ".palsync")), false);
-    fs.writeFileSync(path.join(ws, "GOAL.md"), "# goal\n");
+    fs.writeFileSync(path.join(ws, "spec.json"), "{}\n");
+    assert.equal(appendPiUsage(ws, event, null), null, "an unrecognized spec.json alone must not activate PalSync");
+    fs.writeFileSync(path.join(ws, "spec.json"), "{\"version\":1,\"chunks\":[]}\n");
     const file = appendPiUsage(ws, event, { provider: "anthropic", id: "model-x" });
     assert.ok(file);
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -165,8 +167,13 @@ test("Pi completion handling is settled, workspace-scoped, and loop-resistant", 
 
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), "palsync-pi-completion-"));
     assert.equal(isPalsyncWorkspace(ws), false);
+    fs.writeFileSync(path.join(ws, "spec.json"), "{\"openapi\":\"3.0.0\",\"paths\":{}}\n");
+    assert.equal(isPalsyncWorkspace(ws), false, "an OpenAPI-like spec.json alone must not mark a workspace");
+    fs.writeFileSync(path.join(ws, "spec.json"), "{\"version\":1,\"chunks\":[]}\n");
+    assert.equal(isPalsyncWorkspace(ws), true, "a recognized PalSync spec.json alone marks a workspace");
+    fs.rmSync(path.join(ws, "spec.json"));
     fs.writeFileSync(path.join(ws, "GOAL.md"), "# goal\n");
-    assert.equal(isPalsyncWorkspace(ws), true);
+    assert.equal(isPalsyncWorkspace(ws), true, "an unmigrated GOAL.md alone still marks a workspace");
     const gate = { code: "REVIEW_FAILED", allow: false, message: "Review missing" };
     const fingerprint = completionFingerprint(ws, gate);
     const first = completionFollowUp(gate, fingerprint, null);
