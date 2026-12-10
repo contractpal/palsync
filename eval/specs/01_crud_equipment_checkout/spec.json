@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "status": "approved",
+  "outcome": "An office manager checks shared equipment in and out: add an item, edit its name, category, and notes, delete it, and check it out to a person and back in.",
+  "approvedRisks": [
+    "Deleting an equipment row is a hard delete with no undo."
+  ],
+  "contracts": [
+    "One console page (console.html) with the list, form, and checkout screens as fragments. No other pages.",
+    "Dataset equipment: equipmentId (primary key), name (String 100, notNull, notEmpty), category (String 50), status (String 20: available or checkedOut; default available; indexed), checkedOutTo (String 100), checkedOutAt (Date), notes (Text).",
+    "Form inputs are named after their fields: name, category, notes, checkedOutTo.",
+    "Equipment list: heading Equipment; header button Add equipment; columns Name, Category, Status, Checked out to, Actions; row actions Edit, Check out, Check in, Delete; empty text No equipment yet. Add your first item to get started.",
+    "Add form: card title Add equipment; labels Name, Category, Notes; buttons Save and Cancel. Edit form: card title Edit equipment with the same labels and buttons.",
+    "Validation text: Name is required. (empty name).",
+    "Checkout form: card title Check out: <item name>; label Checked out to; buttons Check out and Cancel.",
+    "Checkout validation text: Enter a name to check this item out. (empty assignee).",
+    "Status shows in the row as available or checkedOut.",
+    "The Delete action carries the confirmation: Delete this item? This cannot be undone."
+  ],
+  "constraints": [
+    "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
+    "The list shows equipment sorted by name ascending.",
+    "A rejected save writes no row. A rejected checkout changes no field of the row.",
+    "Editing changes name, category, and notes and preserves status, checkedOutTo, and checkedOutAt.",
+    "Check out sets status checkedOut, checkedOutTo from the form, and checkedOutAt to now. Check in sets status available and clears checkedOutTo and checkedOutAt.",
+    "Delete hard-deletes the row; there is no undo.",
+    "Never create additional pages or datasets, and never use ClientPal or fetch.",
+    "The console workflow compiles with 0 notes."
+  ],
+  "nonGoals": [
+    "Duplicate names, not-found ids, concurrent edits, soft delete or audit history."
+  ],
+  "chunks": [
+    { "id": "C1", "title": "Browse and add equipment", "dependsOn": [],
+      "checks": [
+        { "id": "A1", "sentence": "Add equipment with a name, category, and notes adds an available row with that name and category to the list.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Add equipment", "Name", "Category", "Notes"] },
+            { "fill": { "name": "Laptop {{runId}}", "category": "LaptopCat {{runId}}", "notes": "Note {{runId}}" },
+              "click": "Save", "expect": ["Equipment", "Laptop {{runId}}", "LaptopCat {{runId}}", "available"] }
+          ] } },
+        { "id": "A2", "sentence": "An empty name shows Name is required. and adds no row.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "", "category": "NoNameCat {{runId}}", "notes": "No name {{runId}}" },
+              "click": "Save", "expect": ["Name is required."] },
+            { "click": "Cancel", "expect": ["Equipment"], "absent": ["NoNameCat {{runId}}"] }
+          ] } }
+      ] },
+    { "id": "C2", "title": "Edit equipment", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A3", "sentence": "Edit changes the row name, category, and notes to the new values, and the old name no longer appears.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "Old {{runId}}", "category": "OldCat {{runId}}", "notes": "Old note {{runId}}" },
+              "click": "Save", "expect": ["Old {{runId}}"] },
+            { "click": "Edit", "within": "tr:has-text(\"Old {{runId}}\")",
+              "expect": ["Edit equipment", "Old {{runId}}"] },
+            { "fill": { "name": "New {{runId}}", "category": "NewCat {{runId}}", "notes": "New note {{runId}}" },
+              "click": "Save", "expect": ["New {{runId}}", "NewCat {{runId}}"], "absent": ["Old {{runId}}"] }
+          ] } }
+      ] },
+    { "id": "C3", "title": "Check equipment out and back in", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A4", "sentence": "Check out with a person shows the row as checkedOut to that person.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "Camera {{runId}}", "category": "Photo {{runId}}", "notes": "" },
+              "click": "Save", "expect": ["Camera {{runId}}"] },
+            { "click": "Check out", "within": "tr:has-text(\"Camera {{runId}}\")",
+              "expect": ["Check out", "Checked out to"] },
+            { "fill": { "checkedOutTo": "Robin {{runId}}" },
+              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "expect": ["Camera {{runId}}", "checkedOut", "Robin {{runId}}"] }
+          ] } },
+        { "id": "A5", "sentence": "An empty assignee shows Enter a name to check this item out. and the row stays available with no assignee.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "Projector {{runId}}", "category": "AV {{runId}}", "notes": "" },
+              "click": "Save", "expect": ["Projector {{runId}}"] },
+            { "click": "Check out", "within": "tr:has-text(\"Projector {{runId}}\")",
+              "expect": ["Checked out to"] },
+            { "fill": { "checkedOutTo": "" },
+              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "expect": ["Enter a name to check this item out."] },
+            { "click": "Cancel", "expect": ["Equipment"], "absent": ["Enter a name to check this item out."] }
+          ] } },
+        { "id": "A6", "sentence": "Check in returns the row to available and clears the assignee.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "Tablet {{runId}}", "category": "Tab {{runId}}", "notes": "" },
+              "click": "Save", "expect": ["Tablet {{runId}}"] },
+            { "click": "Check out", "within": "tr:has-text(\"Tablet {{runId}}\")", "expect": ["Checked out to"] },
+            { "fill": { "checkedOutTo": "Sam {{runId}}" },
+              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "expect": ["Tablet {{runId}}", "checkedOut", "Sam {{runId}}"] },
+            { "click": "Check in", "within": "tr:has-text(\"Tablet {{runId}}\")",
+              "expect": ["Tablet {{runId}}", "available"], "absent": ["Sam {{runId}}", "checkedOut"] }
+          ] } }
+      ] },
+    { "id": "C4", "title": "Delete equipment", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A7", "sentence": "Delete asks Delete this item? This cannot be undone. and, once confirmed, the row is gone from the list.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Add equipment", "expect": ["Name"] },
+            { "fill": { "name": "Doomed {{runId}}", "category": "Del {{runId}}", "notes": "" },
+              "click": "Save", "expect": ["Doomed {{runId}}"] },
+            { "click": "Delete", "within": "tr:has-text(\"Doomed {{runId}}\")",
+              "expect": ["Equipment"], "absent": ["Doomed {{runId}}"] }
+          ] } },
+        { "id": "A8", "sentence": "The equipment list looks like a clean, professional tool on desktop and mobile, with no horizontal scrolling on mobile." }
+      ] }
+  ],
+  "blockers": [],
+  "notes": [
+    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A8 is review-only because look and feel cannot be scripted. The confirmation wording is kept in contracts for review, because a script accepts the browser dialog without reading it."
+  ]
+}

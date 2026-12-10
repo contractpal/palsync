@@ -556,8 +556,7 @@ async function runWizard(ctx, spec, resume) {
             throw new Error("Impact eval setup failed after fresh Pal creation. The partial eval Pal must be discarded manually; no server Pal was deleted. " + e.message);
         }
     } else if (spec) {
-        const fillValue = cloudUrl + " (pal: " + sel.pal.name + ")";
-        const injectResult = evalSpec.injectSpec(dir, spec, { fillValue });
+        const injectResult = evalSpec.injectSpec(dir, spec);
         log("eval spec injected: " + injectResult.written.join(", ") +
             (injectResult.skipped.length ? " (skipped existing: " + injectResult.skipped.join(", ") + ")" : ""));
     }

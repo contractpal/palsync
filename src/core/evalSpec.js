@@ -1,8 +1,10 @@
 "use strict";
-// Eval-harness specs: benchmark scenarios under eval/specs/<key>/ (SPEC.md + EXECUTION.md).
+// Eval-harness specs: benchmark scenarios under eval/specs/<key>/ (spec.json + scenario.json).
 // `--eval` in bin/palsync.js
 // picks one of these, forces the launcher's create-new-pal flow with the name prefilled, and
-// injectSpec() drops the spec's docs into the workspace root once the pal/workspace exist.
+// injectSpec() drops the spec's spec.json into the workspace root once the pal/workspace exist.
+// scenario.json is a non-injected sidecar: it holds the suggested pal name and picker title,
+// which the injected spec.json cannot carry.
 const fs = require("fs");
 const path = require("path");
 const { Pal } = require("../../lib/pal");
@@ -241,8 +243,9 @@ function validateBaseline(taskKey, baselineDir, manifestPath) {
     return manifest;
 }
 
-// One entry per scenario folder that has a SPEC.md. A malformed folder (unreadable SPEC.md) is
-// skipped rather than crashing the whole list — the other specs should still be usable.
+// One entry per scenario folder that has spec.json + scenario.json. A malformed folder (either
+// file unreadable or invalid) is skipped rather than crashing the whole list — the other specs
+// should still be usable.
 function listSpecs() {
     let entries = [];
     try {
@@ -254,16 +257,17 @@ function listSpecs() {
     const specs = [];
     for (const entry of entries) {
         const dir = path.join(SPECS_DIR, entry.name);
-        const specPath = path.join(dir, "SPEC.md");
-        let content;
-        try { content = fs.readFileSync(specPath, "utf8"); }
-        catch (e) { continue; } // no SPEC.md (or unreadable) — not a scenario folder, skip
+        let scenario;
+        try {
+            fs.readFileSync(path.join(dir, "spec.json"), "utf8");
+            scenario = JSON.parse(fs.readFileSync(path.join(dir, "scenario.json"), "utf8"));
+        } catch (e) { continue; } // no spec.json/scenario.json (or unreadable) — not a scenario folder, skip
+        if (!scenario || typeof scenario.suggestedName !== "string" || !scenario.suggestedName ||
+            typeof scenario.title !== "string" || !scenario.title) continue;
 
         const key = entry.name;
-        const palMatch = content.match(/^pal:\s*([^\s(]+)/m);
-        const suggestedName = palMatch ? palMatch[1] : key;
-        const titleMatch = content.match(/^#\s*SPEC\s*—\s*(.+)$/m);
-        const title = titleMatch ? titleMatch[1] : key;
+        const suggestedName = scenario.suggestedName;
+        const title = scenario.title;
         specs.push({ key, dir, suggestedName, title, description: title });
     }
     return specs;
@@ -356,11 +360,9 @@ function resolveSpec(key) {
     return spec;
 }
 
-// Copy the spec's SPEC.md + EXECUTION.md and the two shared design docs into workspaceDir (flat,
-// workspace root). SPEC.md gets its placeholder header filled in and its ../ references to the
-// shared docs rewritten to ./ (they now live alongside it, not one directory up). Never overwrites
-// an existing file — preserves the workspace's non-destructive rule.
-function injectSpec(workspaceDir, spec, { fillValue } = {}) {
+// Copy the spec's spec.json into workspaceDir (workspace root), verbatim. Never overwrites an
+// existing file — preserves the workspace's non-destructive rule.
+function injectSpec(workspaceDir, spec) {
     const written = [], skipped = [];
 
     function writeIfAbsent(name, content) {
@@ -370,11 +372,8 @@ function injectSpec(workspaceDir, spec, { fillValue } = {}) {
         written.push(name);
     }
 
-    let specContent = fs.readFileSync(path.join(spec.dir, "SPEC.md"), "utf8");
-    specContent = specContent.replace(/<WORKSPACE[^>]*>/, fillValue);
-    writeIfAbsent("SPEC.md", specContent);
-
-    writeIfAbsent("EXECUTION.md", fs.readFileSync(path.join(spec.dir, "EXECUTION.md"), "utf8"));
+    const specContent = fs.readFileSync(path.join(spec.dir, "spec.json"), "utf8");
+    writeIfAbsent("spec.json", specContent);
 
     return { written, skipped };
 }

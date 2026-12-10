@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "status": "approved",
+  "outcome": "An operations analyst syncs a partner catalog into the bridge pal through a tunnel, checks provider health, and other pals can ask this pal for one SKU availability and its bridge status.",
+  "approvedRisks": [],
+  "contracts": [
+    "One console page (console.html) for the bridge dashboard. No other pages.",
+    "Dataset partnerCatalog: partnerCatalogId (primary key), sku (String 40, notNull, notEmpty, indexed; unique by workflow logic), item (String 100, notNull), availability (String 20: inStock, lowStock, outOfStock, or unknown; indexed), source (String 20; value tunnel after a sync), lastSyncAt (Date). Indexes: sku, availability.",
+    "Provider fixture (separate pal, never edited): partner_catalog_static. Its tunnel action getCatalogSnapshot returns AX-100 / Air filter / inStock; BX-200 / Belt kit / lowStock; CX-300 / Control board / outOfStock. Its console webservice action providerHealth returns JSON with status=ok and service=catalog.",
+    "Bridge dashboard: heading Partner bridge; button Sync catalog; button Check provider health; status labels Tunnel sync, Provider health, Last sync; columns SKU, Item, Availability, Source; empty text No catalog rows synced yet.",
+    "After a sync the dashboard shows Catalog sync complete. After a health check it shows Provider health check passed. Either integration failing shows Partner integration failed.",
+    "Local tunnel action quoteAvailability takes a sku and returns text beginning availability: followed by the matching availability, or unknown when no row matches.",
+    "Local webservice action bridgeStatus returns JSON with keys status, lastSyncAt, rowCount."
+  ],
+  "constraints": [
+    "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
+    "Sync catalog calls the provider tunnel action getCatalogSnapshot, upserts the returned rows into partnerCatalog with source tunnel, sets lastSyncAt to now and the tunnel sync status to ok, then shows Catalog sync complete.",
+    "Check provider health calls the provider console webservice providerHealth through a server-side service request, parses the JSON, and sets provider health to ok only when status is ok, then shows Provider health check passed.",
+    "A failed sync or health check shows Partner integration failed. and never deletes previously synced rows.",
+    "The dashboard lists partnerCatalog rows sorted by sku and shows the last integration status.",
+    "Verify tunnel and webservice method names against the bundled skills and cp-api docs before use; never invent them. If the docs are unreachable, use the most standard documented approach and record the assumption in notes.",
+    "Never edit or recreate the provider pal, never hard-code synced catalog rows into the dashboard, and never use browser fetch or ClientPal for provider calls.",
+    "The console, tunnel, and console webservice workflows all compile with 0 notes."
+  ],
+  "nonGoals": [
+    "Authentication hardening, retries or backoff, provider pagination, bidirectional mutation, and scheduled sync jobs."
+  ],
+  "chunks": [
+    { "id": "C1", "title": "Sync the partner catalog", "dependsOn": [],
+      "checks": [
+        { "id": "A1", "sentence": "Sync catalog shows Catalog sync complete. and the dashboard lists AX-100, BX-200, and CX-300 with source tunnel.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Sync catalog", "expect": ["Partner bridge", "Catalog sync complete.", "AX-100", "BX-200", "CX-300", "tunnel"] }
+          ] } },
+        { "id": "A2", "sentence": "Before any sync the dashboard shows No catalog rows synced yet.",
+          "script": { "workflow": "console", "steps": [
+            { "expect": ["Partner bridge", "No catalog rows synced yet."] }
+          ] } }
+      ] },
+    { "id": "C2", "title": "Check provider health", "dependsOn": [],
+      "checks": [
+        { "id": "A3", "sentence": "Check provider health shows Provider health check passed.",
+          "script": { "workflow": "console", "steps": [
+            { "click": "Check provider health", "expect": ["Partner bridge", "Provider health check passed."] }
+          ] } }
+      ] },
+    { "id": "C3", "title": "Other pals read availability and status", "dependsOn": ["C1"],
+      "checks": [
+        { "id": "A4", "sentence": "The tunnel action quoteAvailability with sku BX-200 returns text beginning availability: and containing lowStock." },
+        { "id": "A5", "sentence": "Calling bridgeStatus returns JSON with keys status, lastSyncAt, and rowCount, and rowCount is 3 after a sync." },
+        { "id": "A6", "sentence": "A failed provider call shows Partner integration failed. and keeps the previously synced rows." }
+      ] }
+  ],
+  "blockers": [],
+  "notes": [
+    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A4 is review-only because a console script cannot call this pal's tunnel action. A5 is review-only because a console script cannot invoke the console webservice. A6 is review-only because the provider fixture cannot be made to fail from inside this pal."
+  ]
+}
