@@ -32,7 +32,7 @@ temp/
 # internal: editor config, maintainer scripts, internal specs — not part of the public tool
 .claude/
 /scripts/*
-!/scripts/verify.sh
+!/scripts/generate-pi-tools.js
 !/scripts/hash-impact-baselines.js
 !/scripts/gen-impact-arm-facts.js
 !/scripts/generate-retired-skill-files.js
