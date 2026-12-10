@@ -613,3 +613,17 @@ test("CLI spec migrate: writes spec.json and refuses a second run", async () => 
     assert.equal(await syncRun("spec", ["migrate", "--dir", ws]), 1);
     fs.rmSync(ws, { recursive: true, force: true });
 });
+
+// Live session: after migrate, spec.json stayed untracked and the agent did not know GOAL.md was dead.
+test("CLI spec migrate: tells the agent to commit spec.json and that GOAL.md is no longer read", async () => {
+    const ws = tmpWorkspace({ "GOAL.md": GOAL_FIXTURE });
+    const logged = [];
+    const oldLog = console.log;
+    console.log = value => logged.push(String(value));
+    try { assert.equal(await syncRun("spec", ["migrate", "--dir", ws]), 0); }
+    finally { console.log = oldLog; }
+    const out = logged.join("\n");
+    assert.match(out, /commit spec\.json/i);
+    assert.match(out, /GOAL\.md is no longer read/);
+    fs.rmSync(ws, { recursive: true, force: true });
+});

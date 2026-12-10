@@ -69,7 +69,7 @@ plan → builder → pal_exercise → fix (max 3) → final verify → completio
 - Not a git repo → `git init && git add -A && git commit -m "loop start"`. Commit an
   uncommitted approved spec.json first. Never stash, reset, or discard uncommitted work.
 - Existing `spec.json`: approved and incomplete → resume at step 6; complete → commit it, then
-  start new. Approved `GOAL.md` and no spec.json → `palsync spec migrate` (once), then resume.
+  start new. Approved `GOAL.md` and no spec.json → `palsync spec migrate` (once), commit spec.json, then resume.
   A **draft** spec whose `notes` say build not started (step 5) → ask whether to build now; on
   yes set `status: approved`, commit, and go to step 6.
 - Run `palsync doctor` only on first setup or when a failure points at the environment.

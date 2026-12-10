@@ -337,7 +337,8 @@ async function run(cmd, argv, opts) {
             try {
                 const result = migrateWorkspace(dir);
                 console.log("palsync spec migrate — " + result.specPath + "\n");
-                console.log("Migrated " + result.goalPath + " to spec.json; GOAL.md was left in place.");
+                console.log("Migrated " + result.goalPath + " to spec.json. GOAL.md was left in place; " +
+                    "GOAL.md is no longer read. Next: commit spec.json, then run `palsync completion check`.");
                 return 0;
             } catch (e) {
                 console.error("palsync spec migrate failed: " + (e && e.message ? e.message : e));
