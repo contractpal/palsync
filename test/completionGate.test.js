@@ -264,6 +264,18 @@ test("migration: an approved GOAL.md without spec.json blocks once with NEEDS_MI
     fs.rmSync(ws, { recursive: true, force: true });
 });
 
+// Live session: the user asked "hi do you have pal-spec"; this block made the agent migrate
+// unasked and never answer the question. The block must not conscript an unrelated turn.
+test("migration: NEEDS_MIGRATION tells an unrelated session to answer the user and not migrate unasked", () => {
+    const ws = goalWorkspace();
+    const gate = completionGate.checkWorkspace(ws, { review: "off" });
+    assert.equal(gate.state, "NEEDS_MIGRATION");
+    assert.match(gate.message, /answer the user/i);
+    assert.match(gate.message, /Do not migrate on your own initiative/);
+    assert.match(gate.message, /commit spec\.json/);
+    fs.rmSync(ws, { recursive: true, force: true });
+});
+
 test("migration: a draft GOAL.md without spec.json stays NOT_APPLICABLE", () => {
     const ws = goalWorkspace({ status: "draft" });
     const gate = completionGate.checkWorkspace(ws, { review: "off" });

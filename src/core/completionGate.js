@@ -142,9 +142,14 @@ function missingSpecResult(workspaceDir) {
     if (!goalFileMissing(workspaceDir)) {
         const parsedGoal = lazy.goal.readGoal(workspaceDir);
         if (parsedGoal && parsedGoal.status === "approved") {
+            // Scope-aware like REVIEW_FAILED: a live session asked a plain question, got this
+            // block, migrated unasked, and never answered the user.
             return result("NEEDS_MIGRATION", false, false,
-                "GOAL.md is approved but there is no spec.json; run `palsync spec migrate` " +
-                "to convert GOAL.md to spec.json, then re-run `palsync completion check`.");
+                "GOAL.md is approved but there is no spec.json, so completion cannot be checked. " +
+                "If building this pal's goal IS your current task, run `palsync spec migrate`, " +
+                "commit spec.json, then re-run `palsync completion check`. If it is not, answer the " +
+                "user's request, tell them in one line that GOAL.md needs `palsync spec migrate`, and " +
+                "stop. Do not migrate on your own initiative.");
         }
     }
     return result("NOT_APPLICABLE", true, false,
