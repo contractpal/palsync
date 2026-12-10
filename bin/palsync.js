@@ -97,7 +97,7 @@ if (argv[0] === "help" || argv.includes("--help") || argv.includes("-h")) {
         "  palsync --dir <path>    exact workspace folder for THIS SESSION ONLY (the remembered folder is kept; same path meaning as setup --dir)\n" +
         "  palsync --agent codex|pi|opencode|gemini|cursor|copilot|antigravity   use another agent instead of Claude Code (default: claude)\n" +
         "                         pi: palsync + Playwright MCP servers from .pi/mcp.json, launched with --tools +codemode\n" +
-        "  palsync --eval [spec]   benchmark-harness mode: pick a spec, force create-pal, inject spec.json\n" +
+        "  palsync --eval [spec]   benchmark-harness mode: pick a spec, force create-pal, inject spec.json (impact tasks: SPEC.md + EXECUTION.md)\n" +
         "  palsync --settings      choose how much checking PalSync does, and whether to review at the end\n" +
         "  palsync --version       print the build\n\n" +
         require("../src/cli/syncCommands").USAGE + "\n"

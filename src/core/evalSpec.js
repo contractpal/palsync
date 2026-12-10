@@ -244,8 +244,8 @@ function validateBaseline(taskKey, baselineDir, manifestPath) {
 }
 
 // One entry per scenario folder that has spec.json + scenario.json. A malformed folder (either
-// file unreadable or invalid) is skipped rather than crashing the whole list — the other specs
-// should still be usable.
+// file unreadable, or the sidecar values missing) is skipped rather than crashing the whole
+// list — the other specs should still be usable. spec.json itself is not parsed here.
 function listSpecs() {
     let entries = [];
     try {

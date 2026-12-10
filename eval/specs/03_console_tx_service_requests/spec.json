@@ -19,12 +19,14 @@
     "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
     "The list shows the newest request first.",
     "A rejected create writes no serviceRequests row and creates no transaction.",
+    "Creating a request creates a PalBuilder transaction addressed to customerEmail on page tx.html, stores its id in the row's txId, and sets status open with createdAt now.",
     "Use the PalBuilder transaction API for transactions. Check the bundled skills and the cp-api docs for the real method names; never invent them. If the docs are unreachable, use the most standard documented approach and record the assumption in notes.",
     "Cancel request cancels or voids the linked transaction and sets the row status to cancelled.",
     "Confirm complete sets the linked row to completed with resolutionNote and completedAt, and completes the transaction.",
     "Never use ClientPal or fetch.",
     "Never mark a request completed without updating its serviceRequests row.",
-    "The console and transaction workflows both compile with 0 notes."
+    "The console and transaction workflows both compile with 0 notes.",
+    "Layout: request list is a page header (Service requests + New request), then a Status filter bar, then a data table with textual status badges and an empty state; new request is a form card under the page header; request detail is a detail panel with its action button; the customer completion page is a form card under the page header."
   ],
   "nonGoals": [
     "Email delivery, transaction expiry, duplicate-request detection, or user accounts."
@@ -32,13 +34,13 @@
   "chunks": [
     { "id": "C1", "title": "Create requests", "dependsOn": [],
       "checks": [
-        { "id": "A1", "sentence": "New request opens a form; Create request with a valid email and description adds an Open request to the list, and its detail shows its transaction state.",
+        { "id": "A1", "sentence": "New request opens a form; Create request with a valid email and description adds an Open request to the list, and its detail shows the Status, Description, Created, Completed, Resolution note, and Transaction state rows.",
           "script": { "workflow": "console", "steps": [
             { "click": "New request", "expect": ["New service request", "Customer email", "Description"] },
             { "fill": { "customerEmail": "req-{{runId}}@example.com", "description": "Printer jam {{runId}}" },
               "click": "Create request", "expect": ["Service requests", "req-{{runId}}@example.com", "Printer jam {{runId}}"] },
             { "click": "View", "within": "tr:has-text(\"req-{{runId}}@example.com\")",
-              "expect": ["Request from req-{{runId}}@example.com", "Open", "Printer jam {{runId}}", "Transaction state"] }
+              "expect": ["Request from req-{{runId}}@example.com", "Open", "Printer jam {{runId}}", "Created", "Completed", "Resolution note", "Transaction state"] }
           ] } },
         { "id": "A2", "sentence": "An invalid email shows Enter a valid customer email. and adds no request.",
           "script": { "workflow": "console", "steps": [
@@ -53,7 +55,8 @@
             { "fill": { "customerEmail": "nodesc-{{runId}}@example.com", "description": "" },
               "click": "Create request", "expect": ["Description is required."] },
             { "click": "Cancel", "expect": ["Service requests"], "absent": ["nodesc-{{runId}}@example.com"] }
-          ] } }
+          ] } },
+        { "id": "A8", "sentence": "Each created request has a live PalBuilder transaction addressed to the customer email, whose page is tx.html, and the row's txId holds its id (verify with a dataset query and the detail's Transaction state); Cancel request also cancels or voids the linked transaction." }
       ] },
     { "id": "C2", "title": "Find and cancel requests", "dependsOn": ["C1"],
       "checks": [
@@ -84,6 +87,6 @@
   ],
   "blockers": [],
   "notes": [
-    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A6 is review-only because a script cannot open the customer's transaction link."
+    "2026-12-10 Converted from the SPEC.md and EXECUTION.md eval scenario. A6 is review-only because a script cannot open the customer's transaction link. A8 is review-only because a script proves only the Transaction state label, not that a live transaction exists. A7 is review-only because look and feel cannot be scripted."
   ]
 }

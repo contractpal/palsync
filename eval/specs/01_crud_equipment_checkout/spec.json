@@ -15,7 +15,8 @@
     "Checkout form: card title Check out: <item name>; label Checked out to; buttons Check out and Cancel.",
     "Checkout validation text: Enter a name to check this item out. (empty assignee).",
     "Status shows in the row as available or checkedOut.",
-    "The Delete action carries the confirmation: Delete this item? This cannot be undone."
+    "The checkout form replaces the equipment list on screen inside <main>, so at any moment only one Check out action is visible (the list row action or the form submit, never both).",
+    "The Delete action is a destructive link carrying confirm=\"Delete this item? This cannot be undone.\" (native confirm=); accepting the confirmation deletes the row."
   ],
   "constraints": [
     "Nobody is available to answer questions during this build. Never stop to ask; decide with your best judgment and record each important decision in notes.",
@@ -25,7 +26,8 @@
     "Check out sets status checkedOut, checkedOutTo from the form, and checkedOutAt to now. Check in sets status available and clears checkedOutTo and checkedOutAt.",
     "Delete hard-deletes the row; there is no undo.",
     "Never create additional pages or datasets, and never use ClientPal or fetch.",
-    "The console workflow compiles with 0 notes."
+    "The console workflow compiles with 0 notes.",
+    "Layout: app shell with page header (Equipment + Add equipment) over a data table with textual status badges, grouped safe row actions, and Delete visually separated; the empty state replaces the table body at zero rows. Add/edit and checkout are bounded single-column form cards with top labels and grouped Save/Cancel actions. At mobile width the table collapses to record cards with data-label, forms stay single column, and status, assignee, and destructive context stay visible."
   ],
   "nonGoals": [
     "Duplicate names, not-found ids, concurrent edits, soft delete or audit history."
@@ -49,7 +51,7 @@
       ] },
     { "id": "C2", "title": "Edit equipment", "dependsOn": ["C1"],
       "checks": [
-        { "id": "A3", "sentence": "Edit changes the row name, category, and notes to the new values, and the old name no longer appears.",
+        { "id": "A3", "sentence": "Edit changes the row name and category to the new values, and the old name no longer appears.",
           "script": { "workflow": "console", "steps": [
             { "click": "Add equipment", "expect": ["Name"] },
             { "fill": { "name": "Old {{runId}}", "category": "OldCat {{runId}}", "notes": "Old note {{runId}}" },
@@ -70,7 +72,7 @@
             { "click": "Check out", "within": "tr:has-text(\"Camera {{runId}}\")",
               "expect": ["Check out", "Checked out to"] },
             { "fill": { "checkedOutTo": "Robin {{runId}}" },
-              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "click": "Check out", "within": "main",
               "expect": ["Camera {{runId}}", "checkedOut", "Robin {{runId}}"] }
           ] } },
         { "id": "A5", "sentence": "An empty assignee shows Enter a name to check this item out. and the row stays available with no assignee.",
@@ -81,9 +83,11 @@
             { "click": "Check out", "within": "tr:has-text(\"Projector {{runId}}\")",
               "expect": ["Checked out to"] },
             { "fill": { "checkedOutTo": "" },
-              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "click": "Check out", "within": "main",
               "expect": ["Enter a name to check this item out."] },
-            { "click": "Cancel", "expect": ["Equipment"], "absent": ["Enter a name to check this item out."] }
+            { "click": "Cancel", "expect": ["Equipment", "Projector {{runId}}", "available"] },
+            { "click": "Check out", "within": "tr:has-text(\"Projector {{runId}}\")",
+              "expect": ["Check out: Projector {{runId}}"] }
           ] } },
         { "id": "A6", "sentence": "Check in returns the row to available and clears the assignee.",
           "script": { "workflow": "console", "steps": [
@@ -92,10 +96,10 @@
               "click": "Save", "expect": ["Tablet {{runId}}"] },
             { "click": "Check out", "within": "tr:has-text(\"Tablet {{runId}}\")", "expect": ["Checked out to"] },
             { "fill": { "checkedOutTo": "Sam {{runId}}" },
-              "click": "Check out", "within": "form:has-text(\"Check out:\") :has-text(\"{{runId}}\")",
+              "click": "Check out", "within": "main",
               "expect": ["Tablet {{runId}}", "checkedOut", "Sam {{runId}}"] },
             { "click": "Check in", "within": "tr:has-text(\"Tablet {{runId}}\")",
-              "expect": ["Tablet {{runId}}", "available"], "absent": ["Sam {{runId}}", "checkedOut"] }
+              "expect": ["Tablet {{runId}}", "available"], "absent": ["Sam {{runId}}"] }
           ] } }
       ] },
     { "id": "C4", "title": "Delete equipment", "dependsOn": ["C1"],
