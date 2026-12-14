@@ -10,7 +10,7 @@ in "UNVERIFIED — fill from builder" — never promoted to the verified table o
 
 - Pages: page-shell HTML document with `<html>/<head>/<body>` and a `<div id="cp-root">`.
   A page without html/head/body is rejected.
-- Fragments: partials on a `<c:ignore xmlns:c="contractpal">` wrapper; loaded via `ajax-target`
+- Fragments: partials on a `<c:ignore xmlns:c="cloudpiston">` wrapper; loaded via `ajax-target`
   or `<c:fragment name="...">`. Not interchangeable with pages.
 - c: tags (frontend): c:a, c:resource, c:field, c:list, c:fragment, c:if, c:when, c:set,
   c:ignore, c:debug. (`onclick` is NOT valid on c:a.)

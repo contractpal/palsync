@@ -110,5 +110,5 @@ The body uses the same `${var}` EL substitution as pages/fragments:
 </html>
 ```
 
-(The server may inject `xmlns:c="contractpal"` and wrap the body in `<div id="cp-root">` on
+(The server may inject `xmlns:c="cloudpiston"` and wrap the body in `<div id="cp-root">` on
 save/pull, mirroring how it treats page files — cosmetic, don't fight it.)

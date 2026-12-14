@@ -319,7 +319,7 @@ Wraps content without emitting any HTML element in the output. The canonical wra
 fragment files — it holds the namespace declaration but doesn't add a `<div>`.
 
 ```html
-<c:ignore xmlns:c="contractpal">
+<c:ignore xmlns:c="cloudpiston">
     <div>Fragment content — my own root element</div>
 </c:ignore>
 ```

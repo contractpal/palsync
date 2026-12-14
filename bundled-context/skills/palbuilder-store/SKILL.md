@@ -148,7 +148,7 @@ before offering to change them.
 shown on the store listing:
 
 ```html
-<div xmlns:c="contractpal">
+<div xmlns:c="cloudpiston">
 Plain text describing the app, a paragraph or two.<br/>
 </div>
 ```

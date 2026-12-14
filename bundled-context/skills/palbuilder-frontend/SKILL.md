@@ -19,19 +19,23 @@ HTML, query-string navigation, `fetch`, ClientPal, or invented client rendering.
 A **page** is a complete PalBuilder document with `<html>`, `<head>`, `<body>`, and a
 `<div id="cp-root">` content root. A **fragment** is partial PalBuilder markup rendered into a
 page by the platform. Fragments cannot contain a `<script>` and contain no `<html>`, `<head>`,
-or `<body>`; their normal namespace wrapper is `<c:ignore xmlns:c="contractpal">`. `c:ignore` emits no wrapper
+or `<body>`; their normal namespace wrapper is `<c:ignore xmlns:c="cloudpiston">`. `c:ignore` emits no wrapper
 markup. Insert a registered fragment with `<c:fragment name="..."/>`; do not invent includes,
 client loading, or generic template behavior.
 
 ```html
 <!-- page -->
-<html xmlns:c="contractpal"><head><title>Title</title></head><body>
+<html xmlns:c="cloudpiston"><head><title>Title</title></head><body>
     <div id="cp-root"><c:fragment name="${frag}"/></div>
 </body></html>
 
 <!-- fragments/profile.html -->
-<c:ignore xmlns:c="contractpal"><div>Profile</div></c:ignore>
+<c:ignore xmlns:c="cloudpiston"><div>Profile</div></c:ignore>
 ```
+
+Declare `xmlns:c="cloudpiston"`. Older pals use `xmlns:c="contractpal"`; both render the same,
+because the platform matches `c:` tags by the `c:` prefix and never checks the URI. Use
+`cloudpiston` in new code; existing pals need no conversion.
 
 ### XHTML
 
@@ -74,7 +78,7 @@ the real target/fragment contract. Use documented `confirm=` for destructive act
 applicable.
 
 ```html
-<c:ignore xmlns:c="contractpal">
+<c:ignore xmlns:c="cloudpiston">
     <c:field type="text" name="displayName" value="${displayName}"/>
     <c:a action="saveProfile" ajax-target="body">Save</c:a>
     <c:a action="showProfile" ajax-target="body">Cancel</c:a>

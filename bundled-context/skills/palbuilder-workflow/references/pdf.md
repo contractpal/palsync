@@ -41,7 +41,7 @@ The page that gets printed is an ordinary pal page (`pages/print.html`) containi
 should appear in the PDF — no console chrome, no `c:fragment` slots:
 
 ```html
-<html xmlns:c="contractpal">
+<html xmlns:c="cloudpiston">
     <head>
         <title>print</title>
     <c:cp-page-head/></head>

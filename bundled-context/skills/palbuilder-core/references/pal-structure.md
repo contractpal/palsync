@@ -69,7 +69,7 @@ schema — not `c:` tags — full reference:
 https://secure.cloudpiston.com/cpal/cp-api/transaction/misc.html#wizards
 
 ```xml
-<dialogs first="start" xmlns="http://www.contractpal.net/schemas/wizard" xmlns:c="contractpal">
+<dialogs first="start" xmlns="http://www.contractpal.net/schemas/wizard" xmlns:c="cloudpiston">
     <dialog name="start">
         <if field="age" condition="lt" value="5" type="number" target="end" action="endWizard"></if>
         <content>

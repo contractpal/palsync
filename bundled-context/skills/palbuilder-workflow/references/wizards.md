@@ -208,7 +208,7 @@ function endWizard()
 
 `fragments/wizard.html` — hosts the live wizard:
 ```xml
-<div xmlns:c="contractpal">
+<div xmlns:c="cloudpiston">
     <c:wizard/>
     <br/>
     <c:wizard-previous value="Previous"></c:wizard-previous> <c:wizard-next value="Next"></c:wizard-next>
@@ -217,7 +217,7 @@ function endWizard()
 
 `fragments/summary.html` — renders the answers after `endWizard`:
 ```xml
-<div xmlns:c="contractpal">
+<div xmlns:c="cloudpiston">
 <c:list name="list" id="item">
     <li>${item.name} = ${item.value}</li>
 </c:list>
