@@ -23,14 +23,16 @@ const COMPLETION_COMMAND = generateCommand("completion");
 const COMPLETION_HOOK = { type: "command", command: COMPLETION_COMMAND, timeout: 10 };
 const GUARD_COMMAND = generateCommand("guard");
 const GUARD_HOOK = { type: "command", command: GUARD_COMMAND, timeout: 10 };
-// Only the tools that write a file at a caller-supplied path; the guard matches by resolved path and
-// deliberately does not inspect Bash commands (see src/core/guardHook.js).
-const GUARD_MATCHER = "Edit|Write|MultiEdit|NotebookEdit";
-// Post-write feedback (C3). Same matcher as the guard: the tools that write a caller-supplied path.
-// Advisory only -- src/core/postWriteHook.js never blocks, so this entry cannot wedge a session.
+// The tools that write a file at a caller-supplied path (matched by resolved path), plus the shell
+// tools, which the guard inspects ONLY for browser launches against a default profile
+// (src/core/browserGuard.js) -- it still does not try to decide which shell commands write files.
+const WRITE_MATCHER = "Edit|Write|MultiEdit|NotebookEdit";
+const GUARD_MATCHER = WRITE_MATCHER + "|Bash|PowerShell";
+// Post-write feedback (C3). Write tools only: it lints a file that was just written, so it has nothing
+// to say about a shell command. Advisory only -- src/core/postWriteHook.js never blocks.
 const POST_WRITE_COMMAND = generateCommand("post-write");
 const POST_WRITE_HOOK = { type: "command", command: POST_WRITE_COMMAND, timeout: 10 };
-const POST_WRITE_MATCHER = GUARD_MATCHER;
+const POST_WRITE_MATCHER = WRITE_MATCHER;
 const MANUAL_REMEDIATION = "Add these hooks manually to .claude/settings.json: Stop -> " +
     COMPLETION_COMMAND + ", PreToolUse (matcher " + GUARD_MATCHER + ") -> " +
     GUARD_COMMAND + ", PostToolUse (matcher " + POST_WRITE_MATCHER + ") -> " +

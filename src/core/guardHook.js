@@ -20,7 +20,10 @@
 // no longer hide edits from the push gate, though: push.js gateLint also lints any file whose bytes
 // differ from its .palsync/baseline/ copy. A forged baseline copy is still not caught.
 const path = require("path");
+const { browserViolation, REASON: BROWSER_REASON } = require("./browserGuard");
 
+// Shell tools whose `command` is checked for default-profile browser launches.
+const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 const RECORD_FILE = ".palsync.json";
 // The tools that write a file at a caller-supplied path. Bash is absent on purpose (see above).
 const WRITE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -65,8 +68,12 @@ function evaluate({ mode, cwd, event }) {
     const isWrite = WRITE_TOOLS.has(toolName);
     const hitsRecord = isWrite && targetsRecord(workspace, target);
     const hitsResources = isWrite && targetsResources(workspace, target);
-    const blocked = hitsRecord || hitsResources;
-    const reason = hitsRecord ? REASON : hitsResources ? RESOURCES_REASON : null;
+    // Shell tools: refuse a browser launch that would use the default profile (see browserGuard.js).
+    // This is the one place the guard inspects a shell command, and only for browser executables.
+    const browserProblem = SHELL_TOOLS.has(toolName) ? browserViolation(toolInput.command) : null;
+    const blocked = hitsRecord || hitsResources || !!browserProblem;
+    const reason = hitsRecord ? REASON : hitsResources ? RESOURCES_REASON
+        : browserProblem ? BROWSER_REASON + " (" + browserProblem + ")" : null;
     const decision = { blocked, reason, tool: toolName || null, target: target || null };
     return { decision, output: mode === "claude" ? claudePreToolUseOutput(decision) : decision };
 }
@@ -84,5 +91,5 @@ function claudePreToolUseOutput(decision) {
 
 module.exports = {
     evaluate, claudePreToolUseOutput, targetsRecord, targetsResources,
-    RECORD_FILE, RESOURCES_DIR, WRITE_TOOLS, REASON, RESOURCES_REASON,
+    RECORD_FILE, RESOURCES_DIR, WRITE_TOOLS, SHELL_TOOLS, REASON, RESOURCES_REASON,
 };

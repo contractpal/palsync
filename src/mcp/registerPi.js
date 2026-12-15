@@ -9,7 +9,10 @@ const SOURCE_DIR = path.join(__dirname, "..", "..", "pi-extension");
 // Pi 1.6 reads project MCP servers from <workspace>/.pi/mcp.json (the same "mcpServers" shape as
 // Claude's .mcp.json). Playwright rides along so a Pi session can drive a browser without a
 // separate extension; --headless keeps remote/CI boxes working.
-const PLAYWRIGHT_SERVER = { command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless"] };
+// --isolated = in-memory throwaway profile (the default is a persistent profile); --browser chromium =
+// Playwright's bundled Chromium, never the user's installed Chrome/Edge (the default channel), whose
+// default profile re-authenticates in the background and can trip an SSO account lockout.
+const PLAYWRIGHT_SERVER = { command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated", "--browser", "chromium"] };
 // Replace dependencies before the entrypoint so an interrupted setup leaves the old index with
 // compatible helpers instead of loading a new index against stale helper exports.
 const FILES = ["helpers.js", "tools.json", "index.ts"];

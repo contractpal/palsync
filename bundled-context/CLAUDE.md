@@ -32,3 +32,7 @@ Load every skill the task touches.
 ## Verify claims
 
 Use PalSync's deterministic/server/runtime checks for the behavior you changed. Compile/validation success is not runtime/render evidence. Do not claim UI state, saved data, or completed behavior that a tool did not actually observe.
+
+## Browsers
+
+Never launch the user's installed Chrome/Edge/Chromium against its default profile: its SSO/policy extensions re-authenticate in the background, fail, and lock the user out of JumpCloud. To screenshot or exercise a pal use `pal_screenshot` / `pal_exercise`; for an icon, `palsync icon`. If you must run a browser from a shell, pass BOTH `--user-data-dir=<fresh temp dir>` and `--disable-extensions` (a PreToolUse hook blocks the command otherwise).

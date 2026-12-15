@@ -358,7 +358,7 @@ test("Pi project registration writes palsync + playwright and preserves user ser
         buildMcpConfig(ws, { chipSessionId: "chip-1" }).mcpServers.palsync,
         "palsync entry must match Claude Code's .mcp.json entry, including the Chip session id");
     assert.deepStrictEqual(written.mcpServers.playwright,
-        { command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless"] });
+        { command: "npx", args: ["-y", "@playwright/mcp@latest", "--headless", "--isolated", "--browser", "chromium"] });
     assert.deepStrictEqual(written.mcpServers.mine, { command: "my-server", args: ["--flag"] },
         "user-configured servers survive registration");
     assert.deepStrictEqual(result.config, written);

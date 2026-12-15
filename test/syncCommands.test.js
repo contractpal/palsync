@@ -265,7 +265,7 @@ test("open runs the core preview and opens the web raw token without printing it
 test("hooks check and repair run offline and migrate legacy entries without relaunching", async () => {
     const ws = tmpWorkspace({ ".claude/settings.json": JSON.stringify({ hooks: {
         Stop: [{ hooks: [{ type: "command", command: "palsync hook completion --mode claude" }] }],
-        PreToolUse: [{ matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: "palsync hook guard --mode claude" }] }],
+        PreToolUse: [{ matcher: claudeHooks.GUARD_MATCHER, hooks: [{ type: "command", command: "palsync hook guard --mode claude" }] }],
     } }, null, 2) + "\n" });
     // A nonexistent fake home keeps the user-level scan hermetic (no real ~/.claude on the runner).
     const fakeHome = ws + "/fake-home";
@@ -302,7 +302,7 @@ test("hooks check and repair run offline and migrate legacy entries without rela
 test("hooks check and repair detect legacy entries in files PalSync never writes", async () => {
     const ws = tmpWorkspace({ ".claude/settings.json": JSON.stringify({ hooks: {
         Stop: [{ hooks: [{ type: "command", command: claudeHooks.COMPLETION_COMMAND }] }],
-        PreToolUse: [{ matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: claudeHooks.GUARD_COMMAND }] }],
+        PreToolUse: [{ matcher: claudeHooks.GUARD_MATCHER, hooks: [{ type: "command", command: claudeHooks.GUARD_COMMAND }] }],
         PostToolUse: [{ matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: [{ type: "command", command: claudeHooks.POST_WRITE_COMMAND }] }],
     } }, null, 2) + "\n" });
     // User-level file with the failing bare form; project-local file with the pinned command
