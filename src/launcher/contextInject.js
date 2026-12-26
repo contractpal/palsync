@@ -25,6 +25,7 @@ function getWorkspaceIgnoreSync() {
 }
 
 const policyModule = require("../core/policy");
+const buildMode = require("./buildMode");
 // Measurement paths (tests, bench, manifest) must be deterministic, so the doc renders the DEFAULT
 // policy unless a caller passes the live one; only the launcher does.
 const policyDefaults = policyModule.DEFAULTS;
@@ -79,7 +80,7 @@ const OPENCODE_COMMAND_MARKER = "<!-- palsync managed OpenCode skill command; re
 // The on-demand sync contract served by pal_context (decision: conversational). Every harness
 // (Claude, Codex, OpenCode, and Pi through its own MCP client) drives palsync through the same
 // pal_* tools, so there is exactly one rendering.
-function syncDetails() {
+function syncDetails(build) {
     const T = { pull: "`pal_pull`", push: "`pal_push`", validate: "`pal_validate`",
         test: "`pal_test`", preview: "`pal_preview`",
         merge: "`pal_merge`", status: "`pal_status`", datasets: "`pal_sync_datasets`",
@@ -128,10 +129,16 @@ function syncDetails() {
         "   - Only ask the user to eyeball a screen when the check tool reports itself unavailable (no",
         "     Chromium, or the auth replay failed) — never as a substitute for calling it.",
         "",
-        "**Most work uses the direct method (`pal-fix`):** state the done-when checks, change, push, prove.",
-        "A written spec.json is optional — use `pal-loop` only when the user asks for a spec or plan, for a",
-        "new pal from scratch, or for work that spans sessions; it builds every chunk and verifies every",
-        "check. If the workspace has an approved spec.json whose checks are not all verified, read pal-loop first.",
+        ...(build === "quick" ? [
+            "**Build mode is Quick:** build directly, push, look once, hand it over. Tests wait until the user",
+            "keeps it. Use `pal-loop` only when the user asks for a spec or plan.",
+            "If the workspace has an approved spec.json whose checks are not all verified, read pal-loop first."
+        ] : [
+            "**Most work uses the direct method (`pal-fix`):** state the done-when checks, change, push, prove.",
+            "A written spec.json is optional — use `pal-loop` only when the user asks for a spec or plan, for a",
+            "new pal from scratch, or for work that spans sessions; it builds every chunk and verifies every",
+            "check. If the workspace has an approved spec.json whose checks are not all verified, read pal-loop first."
+        ]),
         "`palsync completion check` reports whether the work is complete and which final-review path the",
         "user's `review` setting asks for.",
         "",
@@ -312,13 +319,17 @@ function syncSection(palName, { policy = policyDefaults, skillsDir = ".claude/sk
         "",
         "**" + policyModule.summaryLine(policy) + "** — say this line once when work starts. It is the",
         "user's saved preference (`palsync settings`). `" + skillsDir + "/shared/references/verification.md`",
-        "is the single verification policy: how much proof a change gets, and when a final review runs.",
+        ...(policy.build === "quick"
+            ? ["applies only once the user keeps the prototype; until then the Quick build section decides."]
+            : ["is the single verification policy: how much proof a change gets, and when a final review runs."]),
         "",
         "Push is a verify step, never a separate approval: when a meaningful change is ready,",
         "push it with `pal_push` right away — do not ask first. Local-only changes are not",
         "a shipped Pal.",
-        "Verify in proportion to the change, and say in one plain sentence why an expensive check is",
-        "running before you run it.",
+        ...(policy.build === "quick" ? ["", buildMode.QUICK_SECTION] : [
+            "Verify in proportion to the change, and say in one plain sentence why an expensive check is",
+            "running before you run it."
+        ]),
         ...(skillsDir === ".claude/skills" ? [] : [
             "Load skills through your skill tool; never also Read/cat files under `" + skillsDir + "/` (that",
             "puts the same text in context twice)."
@@ -345,8 +356,8 @@ function syncSection(palName, { policy = policyDefaults, skillsDir = ".claude/sk
     ].join("\n");
 }
 
-function onDemandSyncSections() {
-    const full = syncDetails();
+function onDemandSyncSections(build) {
+    const full = syncDetails(build);
     const creatingAt = full.indexOf("### Creating new files");
     const datasetsAt = full.indexOf("### Datasets");
     return [
@@ -363,6 +374,7 @@ function onDemandSyncSections() {
 async function buildPalsyncParts(palName, opts = {}) {
     const skillsDir = opts.skillsDir || ".claude/skills";
     let contract = (await fs.readFile(path.join(BUNDLE_DIR, "CLAUDE.md"), "utf8")).trim();
+    if (opts.policy && opts.policy.build === "quick") contract = buildMode.quickEdit("CLAUDE.md", contract);
     if (skillsDir !== ".claude/skills") contract = contract.split(".claude/skills").join(skillsDir);
     if (opts.rules && opts.rules.length) contract += "\n\n" + inlineRules(opts.rules, skillsDir);
     return { stamp: stampComment(), contract, sync: syncSection(palName, opts) };
@@ -488,13 +500,18 @@ async function bundledSkills() {
 
 // Copy a skill set's SKILL.md (+ companion assets) into <rootDir>/skills/<name>/.
 // rootDir is the agent's skills root: ".claude" (Claude) or ".agents" (Codex open standard).
-async function copySkillSet(workspaceDir, rootDir, skills) {
+async function copySkillSet(workspaceDir, rootDir, skills, build) {
     for (const s of skills) {
-        await copyFile(path.join(BUNDLE_DIR, "skills", s.name, "SKILL.md"),
-                       path.join(workspaceDir, rootDir, "skills", s.name, "SKILL.md"));
-        for (const asset of (s.assets || [])) {
-            await copyFile(path.join(BUNDLE_DIR, "skills", s.name, asset),
-                           path.join(workspaceDir, rootDir, "skills", s.name, asset));
+        for (const file of ["SKILL.md", ...(s.assets || [])]) {
+            const src = path.join(BUNDLE_DIR, "skills", s.name, file);
+            const dest = path.join(workspaceDir, rootDir, "skills", s.name, file);
+            const key = toPosix(path.join("skills", s.name, file));
+            // Every launch rewrites these, so switching back to Planned restores the bundled text.
+            if (build === "quick" && buildMode.QUICK_EDITS[key]) {
+                await writeIfChanged(dest, buildMode.quickEdit(key, await fs.readFile(src, "utf8")));
+            } else {
+                await copyFile(src, dest);
+            }
         }
     }
 }
@@ -782,7 +799,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
     const keep = skillNames.concat(SHARED_REFERENCES);
 
     if (AGENTS_MD_AGENTS.includes(agent)) {
-        await copySkillSet(workspaceDir, ".agents", skills);
+        await copySkillSet(workspaceDir, ".agents", skills, policy.build);
         await copySharedReferences(workspaceDir, ".agents");
         const prunedAgents = await pruneSkills(workspaceDir, ".agents", keep);
         const prunedRetiredAgents = await pruneRetiredSkillFiles(workspaceDir, ".agents", await currentBundlePaths(skills));
@@ -821,7 +838,7 @@ async function inject(workspaceDir, { palName, agent = "claude", policy = policy
     }
 
     // Claude (default).
-    await copySkillSet(workspaceDir, ".claude", skills);
+    await copySkillSet(workspaceDir, ".claude", skills, policy.build);
     await copySharedReferences(workspaceDir, ".claude");
     const prunedClaude = await pruneSkills(workspaceDir, ".claude", keep);
     const prunedRetiredClaude = await pruneRetiredSkillFiles(workspaceDir, ".claude", await currentBundlePaths(skills));

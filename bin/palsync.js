@@ -196,6 +196,7 @@ if (!process.stdin.isTTY || !process.stdout.isTTY) {
         const chosen = await require("../src/launcher/prompts").pickSettings(policy.resolve(), clack);
         policy.set("verification", chosen.verification);
         policy.set("review", chosen.review);
+        policy.set("build", chosen.build);
     }
     clack.log.info(policy.summaryLine() + "   (change: palsync settings)");
     const result = await run({

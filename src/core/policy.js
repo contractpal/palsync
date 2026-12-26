@@ -1,7 +1,8 @@
 "use strict";
-// The single verification/review policy for PalSync. Two user settings, three values each, one
-// decision table — deliberately not a rule engine.
+// The single build/verification/review policy for PalSync. Three user settings, one decision table
+// — deliberately not a rule engine.
 //
+//   build:        planned | quick              spec-and-check process, or prototype first
 //   verification: fast | standard | thorough   how much proof a change gets
 //   review:       off  | ask      | auto       whether pal-review runs at the end
 //
@@ -12,8 +13,15 @@ const config = require("../platform/config");
 
 const VERIFICATION_LEVELS = ["fast", "standard", "thorough"];
 const REVIEW_MODES = ["off", "ask", "auto"];
-const DEFAULTS = { verification: "standard", review: "ask" };
+const BUILD_MODES = ["planned", "quick"];
+const DEFAULTS = { verification: "standard", review: "ask", build: "planned" };
+const ALLOWED = { verification: VERIFICATION_LEVELS, review: REVIEW_MODES, build: BUILD_MODES };
 
+const BUILD_LABEL = { planned: "Planned", quick: "Quick" };
+const BUILD_HELP = {
+    planned: "Plan and write checks first for new pals and large builds.",
+    quick: "Get a working prototype first. Tests wait until you keep it."
+};
 const VERIFICATION_LABEL = { fast: "Fast", standard: "Standard", thorough: "Thorough" };
 const VERIFICATION_HELP = {
     fast: "Do basic checks and keep moving.",
@@ -40,13 +48,15 @@ function resolve(read = config.get, env = process.env) {
         verification: normalize(env.PALSYNC_VERIFICATION, VERIFICATION_LEVELS) ||
             normalize(read("verification"), VERIFICATION_LEVELS) || DEFAULTS.verification,
         review: normalize(env.PALSYNC_REVIEW, REVIEW_MODES) ||
-            normalize(read("review"), REVIEW_MODES) || DEFAULTS.review
+            normalize(read("review"), REVIEW_MODES) || DEFAULTS.review,
+        build: normalize(env.PALSYNC_BUILD, BUILD_MODES) ||
+            normalize(read("build"), BUILD_MODES) || DEFAULTS.build
     };
 }
 
 function set(key, value, write = config.set) {
-    const allowed = key === "verification" ? VERIFICATION_LEVELS : key === "review" ? REVIEW_MODES : null;
-    if (!allowed) throw new Error("Unknown setting '" + key + "'. Use verification or review.");
+    const allowed = Object.prototype.hasOwnProperty.call(ALLOWED, key) ? ALLOWED[key] : null;
+    if (!allowed) throw new Error("Unknown setting '" + key + "'. Use verification, review, or build.");
     const v = normalize(value, allowed);
     if (!v) throw new Error("Invalid " + key + " '" + value + "'. Use one of: " + allowed.join(", ") + ".");
     write(key, v);
@@ -56,6 +66,7 @@ function set(key, value, write = config.set) {
 // The one line PalSync shows at the start of work.
 const REVIEW_SHORT = { off: "Off", ask: "Ask", auto: "Automatic" };
 function summaryLine(policy = resolve()) {
+    if (policy.build === "quick") return "PalSync: Quick build · Tests and final review wait until you keep it";
     return "PalSync: " + VERIFICATION_LABEL[policy.verification] + " checks · Final review: " +
         REVIEW_SHORT[policy.review];
 }
@@ -131,7 +142,8 @@ const STEP_TITLES = {
 };
 
 function plan({ verification = DEFAULTS.verification, risk = "low", surface = false, behavior = false,
-    hasBaseline = false } = {}) {
+    hasBaseline = false, build = DEFAULTS.build } = {}) {
+    if (build === "quick") return quickPlan({ surface, behavior });
     const steps = [];
     const add = (id, run, why) => steps.push({ id, title: STEP_TITLES[id], run, why });
     const fast = verification === "fast";
@@ -174,6 +186,22 @@ function plan({ verification = DEFAULTS.verification, risk = "low", surface = fa
     return { verification, risk, steps };
 }
 
+// Quick build: push, then one look at the screen. Nothing else until the user keeps the prototype.
+function quickPlan({ surface, behavior }) {
+    const step = (id, run, why) => ({ id, title: STEP_TITLES[id], run, why });
+    const later = "Waits until you keep the prototype (Quick build).";
+    const look = surface || behavior;
+    return { verification: "quick", risk: "low", steps: [
+        step("static", true, "Local diagnostics catch problems while editing."),
+        step("push", true, "The prototype is viewed from the server, so the change is pushed first."),
+        step("compile", false, later),
+        step("render", look, look ? "One look to confirm the screen is not broken." : "Nothing to look at."),
+        step("render-mobile", false, later),
+        step("behavior", false, later),
+        step("regression", false, later)
+    ] };
+}
+
 // One line for pal_push: the steps that still need to run AFTER the save. Static checks and the
 // push itself are already done by then; a plan with nothing left returns null so nothing is shown.
 // Labels stay in the plan's own vocabulary (see STEP_TITLES) so the skills read the same words.
@@ -203,14 +231,15 @@ function formatPlan(result, policy = resolve()) {
     for (const step of result.plan.steps) {
         lines.push((step.run ? "  ✓ " : "  – ") + step.title + " — " + step.why);
     }
-    if (policy.review === "off") lines.push("  – final review — not run: your review setting is Off.");
+    if (policy.build === "quick") lines.push("  – final review — waits until you keep the prototype (Quick build).");
+    else if (policy.review === "off") lines.push("  – final review — not run: your review setting is Off.");
     else if (policy.review === "ask") lines.push("  – final review — offered when the work is done (your setting is Ask me).");
     else lines.push("  ✓ final review — runs once at the end (your setting is Automatic).");
     return lines.join("\n");
 }
 
 module.exports = {
-    VERIFICATION_LEVELS, REVIEW_MODES, DEFAULTS,
+    VERIFICATION_LEVELS, REVIEW_MODES, BUILD_MODES, DEFAULTS, BUILD_LABEL, BUILD_HELP,
     VERIFICATION_LABEL, VERIFICATION_HELP, REVIEW_LABEL, REVIEW_HELP,
     normalize, resolve, set, summaryLine, classifyChange, plan, postPushLine, formatPlan
 };

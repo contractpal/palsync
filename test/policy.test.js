@@ -11,11 +11,11 @@ function reader(values) {
 }
 
 test("defaults are standard + ask, and older or broken configs fall back per key", () => {
-    assert.deepEqual(policy.resolve(reader({}), {}), { verification: "standard", review: "ask" });
-    assert.deepEqual(policy.resolve(reader({ review: "off" }), {}), { verification: "standard", review: "off" });
+    assert.deepEqual(policy.resolve(reader({}), {}), { verification: "standard", review: "ask", build: "planned" });
+    assert.deepEqual(policy.resolve(reader({ review: "off" }), {}), { verification: "standard", review: "off", build: "planned" });
     // A config written by an older build (unknown values, wrong types) must not break a session.
     assert.deepEqual(policy.resolve(reader({ verification: "paranoid", review: 7 }), {}),
-        { verification: "standard", review: "ask" });
+        { verification: "standard", review: "ask", build: "planned" });
     assert.equal(policy.summaryLine({ verification: "standard", review: "ask" }),
         "PalSync: Standard checks · Final review: Ask");
 });
@@ -37,7 +37,7 @@ test("settings persist to ~/.palsync/config.json and survive a reload", () => {
         policy.set("review", "auto", config.set);
         const file = path.join(home, ".palsync", "config.json");
         assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { verification: "thorough", review: "auto" });
-        assert.deepEqual(policy.resolve(config.get, {}), { verification: "thorough", review: "auto" });
+        assert.deepEqual(policy.resolve(config.get, {}), { verification: "thorough", review: "auto", build: "planned" });
         assert.throws(() => policy.set("verification", "turbo", config.set), /Invalid verification/);
         assert.throws(() => policy.set("speed", "fast", config.set), /Unknown setting/);
     } finally {
@@ -51,7 +51,7 @@ test("settings persist to ~/.palsync/config.json and survive a reload", () => {
 test("an env override beats the saved preference", () => {
     const saved = reader({ verification: "fast", review: "off" });
     assert.deepEqual(policy.resolve(saved, { PALSYNC_VERIFICATION: "thorough", PALSYNC_REVIEW: "auto" }),
-        { verification: "thorough", review: "auto" });
+        { verification: "thorough", review: "auto", build: "planned" });
 });
 
 test("risk comes from deterministic facts, not judgment", () => {

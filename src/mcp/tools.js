@@ -1941,7 +1941,7 @@ const TOOLS = [
             query: z.string().optional().describe("Keywords used when the exact section id is unknown.")
         },
         async run(ctx, { section, query } = {}) {
-            const sections = onDemandSyncSections();
+            const sections = onDemandSyncSections(policy.resolve().build);
             let ids = section ? [section] : query ? routeItems(query, sections) : [];
             if (!ids.length && !section && !query) {
                 const catalog = sections.map(item => ({ id: item.id, keywords: item.keywords }));

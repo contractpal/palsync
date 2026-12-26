@@ -46,6 +46,7 @@ function changePlan(dir, record, paths, { manifestOnly = false, current = policy
     });
     const plan = policy.plan({
         verification: current.verification,
+        build: current.build,
         risk: change.level,
         surface: change.surface,
         behavior: change.behavior,

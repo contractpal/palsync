@@ -44,6 +44,13 @@ export default function SettingsModal({ onClose }) {
             <div className="modal wide" onClick={e => e.stopPropagation()}>
                 <h3>PalSync Settings</h3>
                 <Group
+                    title="Build Mode"
+                    question="How should PalSync build? Applies the next time you open a pal."
+                    options={settings.build}
+                    value={settings.current.build}
+                    onPick={v => pick("build", v)}
+                />
+                <Group
                     title="Verification"
                     question="How much should PalSync check your work?"
                     options={settings.verification}

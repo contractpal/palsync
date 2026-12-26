@@ -232,12 +232,12 @@ async function pickEvalSpec(specs) {
     return clack.isCancel(v) ? null : v;
 }
 
-// The launcher's terminal picker for the two preferences. Plain language only: no tool names,
+// The launcher's terminal picker for the preferences. Plain language only: no tool names,
 // no "levels". Cancelling keeps the current value.
 async function pickSettings(current, clackLib) {
     const policy = require("../core/policy");
     const clack = clackLib || await loadClack();
-    const next = { verification: current.verification, review: current.review };
+    const next = { verification: current.verification, review: current.review, build: current.build };
 
     const v = await clack.select({
         message: "How much should PalSync check your work?",
@@ -256,6 +256,15 @@ async function pickSettings(current, clackLib) {
         }))
     });
     if (!clack.isCancel(r)) next.review = r;
+
+    const b = await clack.select({
+        message: "Build mode?",
+        initialValue: current.build,
+        options: policy.BUILD_MODES.map(key => ({
+            value: key, label: policy.BUILD_LABEL[key], hint: policy.BUILD_HELP[key]
+        }))
+    });
+    if (!clack.isCancel(b)) next.build = b;
     return next;
 }
 

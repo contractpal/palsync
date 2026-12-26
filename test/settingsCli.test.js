@@ -28,7 +28,8 @@ function run(homeDir, args = []) {
             HOME: homeDir,
             USERPROFILE: homeDir,
             PALSYNC_VERIFICATION: "",
-            PALSYNC_REVIEW: ""
+            PALSYNC_REVIEW: "",
+            PALSYNC_BUILD: ""
         })
     });
 }
@@ -117,7 +118,7 @@ test("settings CLI has focused help", () => {
         const result = run(dir, ["--help"]);
         assert.equal(result.status, 0, result.stderr);
         assert.equal(result.stdout.trim(),
-            "Usage: palsync settings [verification fast|standard|thorough] [review off|ask|auto]");
+            "Usage: palsync settings [verification fast|standard|thorough] [review off|ask|auto] [build planned|quick]");
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -125,14 +126,15 @@ test("settings CLI has focused help", () => {
 
 test("the launcher settings picker exposes the same plain-language choices", async () => {
     const prompts = [];
-    const answers = ["fast", "auto"];
+    const answers = ["fast", "auto", "quick"];
     const clack = {
         select: async prompt => { prompts.push(prompt); return answers.shift(); },
         isCancel: value => value === Symbol.for("cancel")
     };
-    assert.deepEqual(await pickSettings({ verification: "standard", review: "ask" }, clack), {
+    assert.deepEqual(await pickSettings({ verification: "standard", review: "ask", build: "planned" }, clack), {
         verification: "fast",
-        review: "auto"
+        review: "auto",
+        build: "quick"
     });
     assert.deepEqual(prompts[0].options, [
         { value: "fast", label: "Fast", hint: "Do basic checks and keep moving." },
@@ -149,8 +151,9 @@ test("the launcher settings picker exposes the same plain-language choices", asy
 test("cancelling launcher settings keeps the current values", async () => {
     const cancel = Symbol.for("cancel");
     const clack = { select: async () => cancel, isCancel: value => value === cancel };
-    assert.deepEqual(await pickSettings({ verification: "standard", review: "ask" }, clack), {
+    assert.deepEqual(await pickSettings({ verification: "standard", review: "ask", build: "planned" }, clack), {
         verification: "standard",
-        review: "ask"
+        review: "ask",
+        build: "planned"
     });
 });

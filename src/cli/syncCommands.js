@@ -32,7 +32,7 @@ const USAGE = [
     "Usage:",
     "  palsync validate [--dir <workspace>]                         Offline code check (no server/login needed)",
     "  palsync doctor                                               Offline environment report: Node, keychain, credentials, Chromium, git, gh (always exits 0)",
-    "  palsync settings [verification fast|standard|thorough] [review off|ask|auto]   Show or change how much checking PalSync does (saved in ~/.palsync/config.json)",
+    "  palsync settings [verification fast|standard|thorough] [review off|ask|auto] [build planned|quick]   Show or change how PalSync builds and checks (saved in ~/.palsync/config.json)",
     "  palsync verify [--dir <ws>]                                  Show what PalSync will check for the current local changes, and what it will skip (offline)",
     "  palsync push   [--force] [--skip-validation] [--keep-lock] [--dir <ws>]   Push local changes (no MCP server needed)",
     "  palsync pull   [--force] [--dir <workspace>]                 Pull/sync from the server",
@@ -182,11 +182,11 @@ async function buildCliContext(dir) {
     }
 }
 
-// `palsync settings` — the saved verification/review preferences (~/.palsync/config.json). No
+// `palsync settings` — the saved verification/review/build preferences (~/.palsync/config.json). No
 // workspace, no login. Bare + a real terminal opens the same picker the launcher uses.
 async function runSettings(argv) {
     const policy = require("../core/policy");
-    const usage = "Usage: palsync settings [verification fast|standard|thorough] [review off|ask|auto]";
+    const usage = "Usage: palsync settings [verification fast|standard|thorough] [review off|ask|auto] [build planned|quick]";
     if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
         console.log(usage);
         return 0;
@@ -210,11 +210,13 @@ async function runSettings(argv) {
         const chosen = await require("../launcher/prompts").pickSettings(policy.resolve());
         policy.set("verification", chosen.verification);
         policy.set("review", chosen.review);
+        policy.set("build", chosen.build);
     }
     const current = policy.resolve();
     console.log(policy.summaryLine(current));
     console.log("  verification: " + policy.VERIFICATION_LABEL[current.verification] + " — " + policy.VERIFICATION_HELP[current.verification]);
     console.log("  review:       " + policy.REVIEW_LABEL[current.review] + " — " + policy.REVIEW_HELP[current.review]);
+    console.log("  build:        " + policy.BUILD_LABEL[current.build] + " — " + policy.BUILD_HELP[current.build]);
     console.log("Change with: palsync settings verification standard review ask");
     return 0;
 }

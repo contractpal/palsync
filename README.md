@@ -172,7 +172,7 @@ palsync sync-datasets   # provision dataset tables from pal.json (safe by defaul
 palsync regression      # compare an approved regression baseline
 palsync regression capture --revision '<server marker>' --approval 'CAPTURE <pal-guid> @ <server marker>'  # explicit capture
 palsync spec lint       # lint spec.json acceptance checks and exercise scripts
-palsync settings        # set verification and final-review preferences
+palsync settings        # set build mode, verification, and final-review preferences
 palsync verify          # explain the offline verification plan for local changes
 palsync completion check # offline goal-check / reasoned-handoff gate
 palsync hooks check      # Claude Code hook-settings health (offline)

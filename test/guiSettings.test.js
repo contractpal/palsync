@@ -34,7 +34,8 @@ function runInGui(box, body) {
             USERPROFILE: box.dir,
             NODE_PATH: box.modules,
             PALSYNC_VERIFICATION: "",
-            PALSYNC_REVIEW: ""
+            PALSYNC_REVIEW: "",
+            PALSYNC_BUILD: ""
         })
     });
     assert.equal(result.status, 0, result.stderr);
@@ -53,8 +54,8 @@ test("the GUI describes the canonical settings and defaults to standard + ask", 
     const box = sandbox();
     try {
         const described = runInGui(box, "console.log(JSON.stringify(settings.describe()));");
-        assert.deepEqual(described.current, { verification: "standard", review: "ask" });
-        assert.deepEqual(described.defaults, { verification: "standard", review: "ask" });
+        assert.deepEqual(described.current, { verification: "standard", review: "ask", build: "planned" });
+        assert.deepEqual(described.defaults, { verification: "standard", review: "ask", build: "planned" });
         assert.deepEqual(described.verification.map(o => o.value), ["fast", "standard", "thorough"]);
         assert.deepEqual(described.review.map(o => o.value), ["off", "ask", "auto"]);
         assert.deepEqual(described.verification.map(o => o.label), ["Fast", "Standard", "Thorough"]);
@@ -71,7 +72,7 @@ test("a GUI change persists immediately to the file the CLI and policy read", ()
     try {
         const updated = runInGui(box,
             "console.log(JSON.stringify([settings.update('verification', 'thorough'), settings.update('review', 'auto')]));");
-        assert.deepEqual(updated[1], { ok: true, current: { verification: "thorough", review: "auto" } });
+        assert.deepEqual(updated[1], { ok: true, current: { verification: "thorough", review: "auto", build: "planned" } });
         assert.deepEqual(JSON.parse(fs.readFileSync(path.join(box.dir, ".palsync", "config.json"), "utf8")),
             { verification: "thorough", review: "auto" });
 
@@ -82,7 +83,7 @@ test("a GUI change persists immediately to the file the CLI and policy read", ()
         // …and the other direction: a CLI change is what the GUI shows next time it opens.
         assert.equal(cli(box, ["verification", "fast", "review", "off"]).status, 0);
         const reopened = runInGui(box, "console.log(JSON.stringify(settings.describe().current));");
-        assert.deepEqual(reopened, { verification: "fast", review: "off" });
+        assert.deepEqual(reopened, { verification: "fast", review: "off", build: "planned" });
     } finally {
         fs.rmSync(box.dir, { recursive: true, force: true });
     }
@@ -94,7 +95,7 @@ test("the GUI rejects an invalid value without writing it", () => {
         const bad = runInGui(box, "console.log(JSON.stringify(settings.update('verification', 'turbo')));");
         assert.equal(bad.ok, false);
         assert.match(bad.error, /Invalid verification/);
-        assert.deepEqual(bad.current, { verification: "standard", review: "ask" });
+        assert.deepEqual(bad.current, { verification: "standard", review: "ask", build: "planned" });
         assert.equal(fs.existsSync(path.join(box.dir, ".palsync", "config.json")), false);
     } finally {
         fs.rmSync(box.dir, { recursive: true, force: true });
