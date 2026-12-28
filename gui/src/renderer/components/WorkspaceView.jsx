@@ -96,7 +96,10 @@ export default function WorkspaceView({ workspace, onWorkspaceChange, onActivePa
                 {/* Stays mounted (just hidden) on the Dashboard so running agents keep their terminals. */}
                 <div className="term-frame" style={current === DASHBOARD ? { display: "none" } : undefined}>
                     {pals.length === 0 && (
-                        <div className="term-placeholder">Add a pal to get started.</div>
+                        <div className="term-placeholder">
+                            <span>Add a pal to get started.</span>
+                            <button className="placeholder-add" title="Add pal" aria-label="Add pal" onClick={() => setAddOpen(v => !v)}>＋</button>
+                        </div>
                     )}
                     {pals.map((pal, i) => (
                         <div key={pal.path} style={{ display: i === current ? "flex" : "none", flex: 1, minHeight: 0 }}>
